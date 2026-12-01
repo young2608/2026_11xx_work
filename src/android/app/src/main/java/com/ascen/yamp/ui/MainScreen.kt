@@ -93,7 +93,10 @@ fun MainScreen(
             // 플로팅 가사: 마지막 상태 기억 (권한이 있을 때만 다시 시작)
             LaunchedEffect(Unit) {
                 if (vm.store.floatingLyrics && Floating.canDraw(ctx)) com.ascen.yamp.playback.FloatingLyricsService.start(ctx)
+                ScreenGuard.load(vm.store)                // v065 (f90): 화면 번인 방지 설정
             }
+            // v065 (f90): 화면을 켜 두는 동안(가사 탭 · 가사 전체 화면) 화면 움직임 / 깜빡임 — 바탕은 같은 색이라 옮겨도 가장자리 티 없음
+            BurnInGuard(Modifier.fillMaxSize().background(s.bg)) {
             // safeDrawing = 상태바 · 내비바 · 카메라 구멍(컷아웃) 모두 피함 (Android 15 edge-to-edge 에서 제목 잘림 방지)
             Column(Modifier.fillMaxSize().background(s.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // 상단 바: [앱 이름] [업비트 시세] [KST 시각] [버전] [?] (vr0.1.0.012, f23 — TopBar.kt), 왼쪽 16dp 여백
@@ -111,6 +114,7 @@ fun MainScreen(
                 if (nav != NAV_PLAY) MiniPlayer(vm, { go(NAV_PLAY) }, Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                 BottomNav(nav) { go(it) }
             }
+            }                                             // BurnInGuard
         }
     }
 }

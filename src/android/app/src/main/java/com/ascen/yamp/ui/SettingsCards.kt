@@ -121,6 +121,7 @@ internal fun SettingsLyricsCard(vm: AppViewModel, tick: Int, bump: () -> Unit) {
         toggle("3단 가사: 발음 줄 (블록 2번째 줄)", vm.showPron) { vm.setTiers(it, vm.showTrans) }
         toggle("3단 가사: 번역 줄 (블록 3번째 줄)", vm.showTrans) { vm.setTiers(vm.showPron, it) }
         toggle("가사 탭에서 화면 꺼짐 방지", st.keepScreenOnLyrics) { st.keepScreenOnLyrics = it }
+        BurnInSettings(vm, bump)                      // v065 (f90): 화면 번인 방지
         val ctx = LocalContext.current
         toggle("플로팅 가사 (다른 앱 위에 표시)", st.floatingLyrics && Floating.canDraw(ctx)) { Floating.set(ctx, vm, it) }
         // vr0.1.0.011 (f18 L8): 가사 진단 — 지금 곡으로 전체 찾기 기록 (공유 · log/lyrics_diag_*.txt)
@@ -226,5 +227,31 @@ internal fun SettingsAboutCard(vm: AppViewModel, tick: Int, bump: () -> Unit) {
         }
         Text("Winamp 컨셉 음악 플레이어 + 싱크 가사\n재생 형식: MP3 · FLAC · WAV · AAC/M4A/M4B · Ogg · Opus · MKA · WebM · AMR/3GP (+ CUE 시트)\n재생 목록 읽기: M3U · M3U8 · PLS · XSPF · WPL (파일 추가)\n가사는 저작물입니다. 캐시는 개인 사용 목적으로만 저장됩니다.",
             color = s.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** v065 (f90): 화면 번인 방지 — 방식 · 간격 (화면을 켜 두는 가사 탭 · 가사 전체 화면에서만 동작) */
+@Composable
+private fun BurnInSettings(vm: AppViewModel, bump: () -> Unit) {
+    val s = LocalSkin.current
+    val st = vm.store
+    Text("화면 번인 방지 (화면을 켜 두는 동안 · 가사 탭 · 가사 전체 화면)", color = s.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.ascen.yamp.domain.BurnIn.MODES.forEach { m ->
+            Pill(com.ascen.yamp.domain.BurnIn.MODE_LABELS[m] ?: m, on = ScreenGuard.mode == m,
+                onClick = { ScreenGuard.setMode(st, m); bump() })
+        }
+    }
+    if (ScreenGuard.mode != "off") {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.ascen.yamp.domain.BurnIn.INTERVALS_MIN.forEach { m ->
+                Pill("${m}분마다", on = ScreenGuard.intervalMin == m, onClick = { ScreenGuard.setInterval(st, m); bump() })
+            }
+        }
+        Text(when (ScreenGuard.mode) {
+            "shift" -> "화면 전체를 ${com.ascen.yamp.domain.BurnIn.SHIFT_DP}dp 안에서 천천히 옮깁니다 (거의 눈에 띄지 않음)"
+            "blink" -> "잠깐(1.2초) 화면을 어둡게 했다가 돌아옵니다 (터치는 그대로)"
+            else -> "화면을 옮기고, 잠깐 어둡게 했다가 돌아옵니다"
+        }, color = s.dim, fontSize = 11.sp)
     }
 }

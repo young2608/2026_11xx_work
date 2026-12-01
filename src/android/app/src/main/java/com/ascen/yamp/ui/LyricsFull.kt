@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -28,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,11 +48,7 @@ fun LyricsFull(vm: AppViewModel, modifier: Modifier = Modifier) {
     val base = fullSp(vm.fontSp, vm.lyricsFullSp)
     var zoom by remember { mutableFloatStateOf(1f) }
     val sp = (base * zoom).coerceIn(12f, 60f)
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn()                                        // v065 (f90): 켜 둔 동안 화면 번인 방지 (BurnInGuard)
     val list = rememberLazyListState()
     LaunchedEffect(idx, ly) {
         if (ly != null && ly.synced && idx >= 0) list.animateScrollToItem((idx - 2).coerceAtLeast(0))

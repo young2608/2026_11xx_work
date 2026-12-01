@@ -154,6 +154,13 @@ class Store(private val ctx: Context) {
     var keepScreenOnLyrics: Boolean
         get() = cfg.bool("keep_screen_on_lyrics")
         set(v) = cfg.set("keep_screen_on_lyrics", v)
+    /** vr0.1.0.065 (f90): 화면 번인 방지 — off / shift(화면 움직임) / blink(깜빡임) / both · 간격(분) (화면이 켜져 있을 때만) */
+    var burninMode: String
+        get() = cfg.str("burnin_mode")
+        set(v) = cfg.set("burnin_mode", v)
+    var burninIntervalMin: Int
+        get() = cfg.int("burnin_interval_min")
+        set(v) = cfg.set("burnin_interval_min", v)
     // ---- 상단 바 시세 · KST 시계 (vr0.1.0.012, f23)
     var topbarTicker: Boolean
         get() = cfg.bool("topbar_ticker")

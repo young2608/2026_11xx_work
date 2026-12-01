@@ -67,6 +67,7 @@ class ConfigTxt(val file: File, private val writer: java.util.concurrent.Executo
             "lyrics_timeout_s" to "6", "alsong_enc_data" to "",
             "lyrics_netease" to "0", "lyrics_min_score" to "55", "lyrics_notfound_days" to "7",
             "lyric_show_pron" to "1", "lyric_show_trans" to "1", "floating_lyrics" to "0", "keep_screen_on_lyrics" to "1",
+            "burnin_mode" to "shift", "burnin_interval_min" to "3",       // vr0.1.0.065 (f90) 화면 번인 방지
             "replaygain" to "track", "preamp_db" to "0", "crossfade_s" to "0", "sleep_fade_s" to "30",
             "history_enabled" to "1", "waveform" to "1",
             "skip_silence" to "0", "resume_long" to "1",
@@ -82,13 +83,14 @@ class ConfigTxt(val file: File, private val writer: java.util.concurrent.Executo
             "lyrics_font_sp" to (10 to 40), "lyrics_timeout_s" to (1 to 60),
             "lyrics_min_score" to (0 to 100), "lyrics_notfound_days" to (0 to 365),
             "preamp_db" to (-12 to 12), "crossfade_s" to (0 to 12), "sleep_fade_s" to (0 to 120),
-            "ticker_interval_s" to (5 to 3600))
+            "ticker_interval_s" to (5 to 3600), "burnin_interval_min" to (1 to 60))
         private val CHOICES = mapOf("log_level" to setOf("DEBUG", "INFO", "WARNING", "ERROR"),
             "theme" to setOf("sunny", "clean_blue", "mint", "cherry", "night_sunny", "neon", "dark", "classic", "light",
                 "light1", "light2", "light3", "light4", "light5", "dark1", "dark2", "dark3", "dark4", "dark5") +
                 listOf("light_orange", "light_blue", "light_green", "dark_black", "dark_gray", "dark_navy")
                     .flatMap { k -> (1..5).map { "$k$it" } },   // v037 (f65) 테마 가족
-            "replaygain" to setOf("off", "track", "album"))
+            "replaygain" to setOf("off", "track", "album"),
+            "burnin_mode" to setOf("off", "shift", "blink", "both"))
 
         val DEFAULT_TEXT = """
             |# =====================================================================
@@ -123,6 +125,11 @@ class ConfigTxt(val file: File, private val writer: java.util.concurrent.Executo
             |floating_lyrics  = 0
             |# 가사 탭을 보는 동안 화면 꺼짐 방지
             |keep_screen_on_lyrics = 1
+            |# 화면 번인(잔상) 방지 — 화면이 켜져 있는 동안(가사 탭 · 가사 전체 화면)만 (vr0.1.0.065)
+            |#   off = 끔 / shift = 설정 시간마다 화면 전체를 4dp 안에서 옮김 (기본) / blink = 설정 시간마다 1.2초 검게 / both = 둘 다
+            |burnin_mode      = shift
+            |# 간격(분, 1 ~ 60)
+            |burnin_interval_min = 3
             |# 파형 시크바 (곡을 한 번 읽어 모양을 그림, 20분 넘는 곡은 일반 막대). 0 = 일반 막대
             |waveform         = 1
             |# 상단 바: 업비트 시세 · KST 시각 · 버전 (vr0.1.0.012)

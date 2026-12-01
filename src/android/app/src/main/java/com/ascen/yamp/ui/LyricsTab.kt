@@ -27,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,13 +54,7 @@ fun LyricsTab(vm: AppViewModel) {
     val ly = vm.lyrics
     val ctx = LocalContext.current
     // 화면 꺼짐 방지 (A8): 가사 탭을 보는 동안
-    if (vm.store.keepScreenOnLyrics) {
-        val view = LocalView.current
-        DisposableEffect(Unit) {
-            view.keepScreenOn = true
-            onDispose { view.keepScreenOn = false }
-        }
-    }
+    if (vm.store.keepScreenOnLyrics) KeepScreenOn()      // v065 (f90): 켜 둔 동안 화면 번인 방지 (BurnInGuard)
     var showEdit by remember { mutableStateOf(false) }
     var showPick by remember { mutableStateOf(false) }
     var floating by remember { mutableStateOf(FloatingLyricsService.running) }
