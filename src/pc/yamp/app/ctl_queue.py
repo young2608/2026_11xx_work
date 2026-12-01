@@ -83,6 +83,8 @@ class QueueMixin:
         """B3: 이 곡으로 라디오 (item: 목록 인덱스 / key / None=현재 곡)
         v062 (f88 N1): 비슷한 곡 계산(통계 · 같이 들은 곡 · 유사도 — 2만 곡이면 약 90 ms)은 작업 줄에서 →
         결과가 오면 _radio_done (UI 스레드는 기준 곡 저장만). 두 번 누르면 마지막 요청 결과만 씀"""
+        if self._closed:                          # v063 (f89 F2): 종료 뒤 = DB 닫힘
+            return
         t = self._tracks_from([item])[0] if item is not None and self._tracks_from([item]) else self.current_track()
         if not t:
             return

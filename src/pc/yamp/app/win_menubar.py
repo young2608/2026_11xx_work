@@ -81,7 +81,11 @@ class MenuBarMixin:
 
     # ---- Alt 만 눌렀다 떼면 숨긴 메뉴 막대를 잠깐 보임 (v014)
     def keyPressEvent(self, e):
-        self._alt_alone = e.key() == Qt.Key.Key_Alt and e.modifiers() == Qt.KeyboardModifier.AltModifier
+        # v063 (f89 F1): Qt6 QKeyEvent.modifiers() 는 수식 키 자체의 이벤트에서 그 키 비트를 뒤집음 (Alt 누름 → 플랫폼이
+        #   Alt 를 넣어 보내면 NoModifier 로 보임) → 전의 '== AltModifier' 는 환경에 따라 Alt 만 눌러도 False.
+        #   Alt 비트는 빼고 '다른 수식 키(Ctrl · Shift · Win) 없음' 으로 판단 (두 방식 모두 Alt 만 = True)
+        self._alt_alone = (e.key() == Qt.Key.Key_Alt
+                           and (e.modifiers() & ~Qt.KeyboardModifier.AltModifier) == Qt.KeyboardModifier.NoModifier)
         super().keyPressEvent(e)
 
     def keyReleaseEvent(self, e):

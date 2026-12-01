@@ -27,6 +27,8 @@ class LibraryMixin:
 
     # ---- 추천 홈 (B2~B4)
     def request_home(self, cb=None):
+        if self._closed:                          # v063 (f89 F2): 종료 뒤 늦게 온 타이머 → DB 가 닫혀 작업 오류
+            return
         self._home_cb = cb
         lib = self.library
         day = time.strftime("%Y%m%d")
@@ -39,6 +41,8 @@ class LibraryMixin:
         self._jobs.start(Job(work, self._jem))
 
     def scan_library(self):
+        if self._closed:                          # v063 (f89 F2): 시작 300 ms 타이머가 종료 뒤에 오면 닫힌 DB 스캔 오류
+            return
         folders = [f.strip() for f in str(self.cfg["library_folders"] or "").split(";") if f.strip()]
         lib = self.library
 
@@ -67,12 +71,16 @@ class LibraryMixin:
 
     def request_smart_lists(self, rules, cb):
         """v062 (f88 N1): smart_lists 를 작업 줄에서 → cb(lists) 는 UI 스레드 (스마트 목록 메뉴가 UI 를 멈추지 않게)"""
+        if self._closed:                          # v063 (f89 F2)
+            return
         rules = list(rules)
         self._jobs.start(Job(lambda: ("smart", (cb, self.smart_lists(rules))), self._jem))
 
     def maintenance(self):
         """시작 몇 초 뒤 + 실행 중 하루에 한 번 (v020 f40 L1): 오래된 재생 기록·파형 캐시 · 자동 가사 캐시(v022) 정리 · DB 빈 공간 · WAL 비우기
         (장시간 운용 — 며칠 켜 두어도 데이터가 끝없이 커지지 않게. 전에는 시작할 때 한 번뿐)"""
+        if self._closed:                          # v063 (f89 F2)
+            return
         lib = self.library
         root = self.cfg.data_dir / "waveform"
         lyr = getattr(getattr(self, "lyrics", None), "cache", None)
