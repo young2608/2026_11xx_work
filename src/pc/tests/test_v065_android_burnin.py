@@ -46,3 +46,10 @@ def test_android_files_under_line_limit():
     for p in (KT / "ui" / "BurnInGuard.kt", KT / "domain" / "BurnIn.kt", KT / "ui" / "SettingsCards.kt",
               KT / "ui" / "MainScreen.kt", KT / "core" / "ConfigTxt.kt", KT / "data" / "Store.kt"):
         assert len(_read(p).splitlines()) < 450, p.name
+
+
+def test_overlay_color_from_theme():
+    # ThemeTableTest.noHardcodedColorsInUi: ui/*.kt 에 Color.Black 등 직접 색 금지 → Theme.kt 상수 사용
+    g = _read(KT / "ui" / "BurnInGuard.kt")
+    assert "Color.Black" not in g and "BURNIN_OVERLAY" in g
+    assert "val BURNIN_OVERLAY: Color = Color.Black" in _read(KT / "ui" / "Theme.kt")

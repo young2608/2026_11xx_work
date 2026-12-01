@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.ascen.yamp.data.Store
@@ -87,6 +86,6 @@ fun BurnInGuard(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     val oy by animateDpAsState(dy.dp, tween(BurnIn.SHIFT_ANIM_MS), label = "burnin_y")
     Box(modifier) {
         Box(Modifier.fillMaxSize().offset(ox, oy)) { content() }
-        if (alpha > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = alpha)))   // 터치는 아래로 통과 (클릭 없음)
+        if (alpha > 0f) Box(Modifier.fillMaxSize().background(BURNIN_OVERLAY.copy(alpha = alpha)))   // 터치는 아래로 통과 (클릭 없음)
     }
 }

@@ -80,6 +80,9 @@ private val SKIN_BY_NAME = SKINS.associateBy { it.name }
 /** 이름 → 색 묶음 (옛 'light' → 클린 블루, 모르는 이름 → 써니) */
 fun skinOf(name: String): Skin = SKIN_BY_NAME.getValue(ThemeTable.of(name).name)
 
+/** 화면 번인 방지 깜빡임 덮개 색 — 테마와 무관하게 검정 (OLED 픽셀 끔, f90) */
+val BURNIN_OVERLAY: Color = Color.Black
+
 val LocalSkin = staticCompositionLocalOf { skinOf(ThemeTable.DEFAULT) }
 
 @Composable
