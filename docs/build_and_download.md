@@ -65,6 +65,7 @@ Windows 에서는 Xcode 가 없어 **GitHub Actions 의 macOS** 가 대신 빌�
 | `./build.sh ios` | `dist/yMp3Player_<ver>_ios_unsigned.ipa` | 5~10분 (GitHub 의 Mac 빌드 시간) |
 | `./build.sh test` | — | PC pytest + Android 단위 테스트만 |
 | `./build.sh clean [dist]` | — | 중간물 + 현재 버전 산출물 삭제 (`dist` = dist 폴더 전체) |
+| `./build.sh clean old` | — | dist 에서 **다른 버전** 산출물만 삭제 — 현재 버전 · 빌드 로그 · 다른 파일 유지 (v062) |
 | `./build.sh ver` · `bump` | — | 버전 확인 · build +1 (`src/pc/yamp/version.py` 단일 소스) |
 | `./build.sh run` | — | 빌드 없이 소스 실행 (`src/pc/main.py`, 메뉴바 버전 `…__dev`) |
 
@@ -92,6 +93,9 @@ Windows 에서는 Xcode 가 없어 **GitHub Actions 의 macOS** 가 대신 빌�
 | `yMp3Player_<ver>_ios_unsigned.ipa` | 서명 없는 ipa | Sideloadly 로 서명 · 설치 |
 | `yMp3Player_<ver>_release.zip` | win64.zip + apk (+ ipa) | **한 파일로 전체 전달** |
 | `build_<명령>_<날짜_시각>.log` | 빌드 로그 (최근 30개) | 문제 확인 |
+
+> 버전마다 exe 폴더 · zip · apk 가 쌓입니다 (한 버전 약 270 MB). 지난 버전이 필요 없으면 `build_all.cmd clean old`.
+> 빌드 로그의 `exe 자체 검사` 아래에 비주얼라이저 1프레임 · **라이브러리 (20000곡) 통계 · 추천 홈 · 라디오 · 태그 캐시** 시간이 나옵니다 (v062, 이 PC 의 실제 값).
 
 ---
 

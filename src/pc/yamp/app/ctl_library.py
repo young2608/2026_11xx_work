@@ -65,6 +65,11 @@ class LibraryMixin:
         stats = self.library.stats(now)
         return {r: build(r, stats, now) for r in rules}
 
+    def request_smart_lists(self, rules, cb):
+        """v062 (f88 N1): smart_lists 를 작업 줄에서 → cb(lists) 는 UI 스레드 (스마트 목록 메뉴가 UI 를 멈추지 않게)"""
+        rules = list(rules)
+        self._jobs.start(Job(lambda: ("smart", (cb, self.smart_lists(rules))), self._jem))
+
     def maintenance(self):
         """시작 몇 초 뒤 + 실행 중 하루에 한 번 (v020 f40 L1): 오래된 재생 기록·파형 캐시 · 자동 가사 캐시(v022) 정리 · DB 빈 공간 · WAL 비우기
         (장시간 운용 — 며칠 켜 두어도 데이터가 끝없이 커지지 않게. 전에는 시작할 때 한 번뿐)"""
@@ -92,6 +97,12 @@ class LibraryMixin:
             return
         if kind == "home":
             self.homeReady.emit(val)
+        elif kind == "radio":                     # v062 (f88 N1)
+            self._radio_done(val)
+        elif kind == "smart":
+            cb, lists = val
+            if not self._closed:
+                cb(lists)
         elif kind == "scan":
             n, gone = val
             if n or gone:

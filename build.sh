@@ -11,6 +11,7 @@
 #                                         (ios.cfg 의 GH_REPO 필요 · gh 로그인 — docs/ios_setup.md, v028)
 #   ./build.sh all                  clean + exe + apk (+ ios: ios.cfg 설정 시) + dist/yMp3Player_<ver>_release.zip
 #   ./build.sh clean [dist]         빌드 중간물 + 현재 버전 산출물 삭제  (dist: dist 폴더 전체)
+#   ./build.sh clean old            dist 에서 다른 버전 산출물만 삭제 (현재 버전 · 빌드 로그 · 다른 파일 유지, v062)
 #   ./build.sh test                 PC pytest + Android 단위 테스트
 #   ./build.sh doctor               Qt 환경 점검 (PyQt6 · QtMultimedia DLL — 빠진 DLL · 패키지 버전 · 고치는 명령)
 #   ./build.sh ver                  현재 버전 출력          (vr0.1.0.003)
@@ -209,6 +210,11 @@ print(f"exe 자체 검사: {'OK' if not bad else ' · '.join(bad)} · 모듈 {d.
 vm = d.get("vis_ms") or {}
 if vm or d.get("vis_error"):        # v049 (f80 R2): 참고 값 (판정에 안 씀)
     print("비주얼라이저 1프레임 (200 %): " + (" · ".join(f"{ {'chart': '레벨', 'wave': '웨이브'}.get(k, k)} {v} ms" for k, v in vm.items()) or d.get("vis_error", "")))
+lm = d.get("lib_ms") or {}
+if lm or d.get("lib_error"):        # v062 (f88 N3): 큰 라이브러리 시간 (참고 값)
+    print(f"라이브러리 ({lm.get('tracks', '?')}곡): 통계 {lm.get('stats_ms')} ms · 추천 홈 {lm.get('home_ms')} ms · "
+          f"라디오 {lm.get('radio_ms')} ms · 태그 200곡 처음 {lm.get('tag_read_ms')} ms → 캐시 {lm.get('tag_cache_ms')} ms"
+          if lm else "라이브러리 시간: " + d.get("lib_error", ""))
 sys.exit(1 if bad else 0)
 PYEOF
 }
@@ -285,7 +291,22 @@ else:
 PYEOF
 }
 
+# v062 (f88 N4): dist 에 버전마다 exe 폴더 · zip · apk 가 쌓임 (한 버전 약 270 MB) → 현재 버전만 남기기
+clean_old() {
+    c_info "clean old — 다른 버전 산출물 정리 (현재 $VER · 빌드 로그 · 다른 파일은 유지)"
+    local n=0 f
+    for f in "$DIST"/"${APP}"_v*; do
+        [ -e "$f" ] || continue
+        case "$(basename "$f")" in
+            "${APP}_${VER}" | "${APP}_${VER}".* | "${APP}_${VER}"_*) continue ;;
+        esac
+        rm -rf "$f" && n=$((n + 1))
+    done
+    c_ok "다른 버전 산출물 ${n}개 삭제"
+}
+
 clean() {
+    if [ "${1:-}" = "old" ]; then clean_old; return $?; fi
     c_info "clean"
     rm -rf "$PC/build" "$PC/.pytest_cache" "$PC/tests/_home" "$AND/app/build" "$AND/build" "$AND/.gradle" "$AND/.kotlin"
     find "$ROOT" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null

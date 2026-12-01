@@ -138,6 +138,12 @@ PC 는 같은 값을 mpv `af` 필터(lavfi equalizer/bass/treble/pan/acompressor
   **강조색 따라가기** (`follow_system_accent`) · **미디어 제어(SMTC)** — winrt 파이썬 패키지가 있을 때만 (MSYS2 기본 빌드에는 없음)
 - 단축키 바뀜: 가사 편집기 **Ctrl+Shift+K** (Ctrl+K 는 빠른 찾기), 화면 이동 Ctrl+1~6, 가사 패널 Ctrl+Shift+L, 대기열 패널 Ctrl+J
 
+### 추천 모아서 개선 (vr0.1.0.062, f88 — 화면 그대로)
+- **라디오 · 스마트 목록 계산 = 작업 줄** (UI 스레드 94 · 83 ms → 0): 결과가 오면 대기열/믹스 · 메뉴. 연달아 누르면 마지막 요청만, 창을 닫았으면 메뉴 안 띄움
+- Windows 연동 테스트 (가짜 DLL · 가짜 COM 표 — 실제 API 안 부름): taskbar_com 12 → 100 % · win_gdi 23 → 100 % · win_hotkeys 55 → 99 % · win_theme 59 → 97 %
+- exe 자체 검사 → 빌드 로그에 **라이브러리 (20000곡): 통계 · 추천 홈 · 라디오 · 태그 200곡 처음 → 캐시 ms** (Windows 실제 값)
+- `./build.sh clean old` — dist 에서 다른 버전 산출물만 삭제 (현재 버전 · 빌드 로그 유지)
+
 ### 팀 수행 추천 반영 (vr0.1.0.061, f87)
 - 1회차 Windows 빌드(060): PC 테스트 2개 실패 → exe 중단. 원인 = `bash -n build.sh` 가 **WSL bash**(`C:\Windows\System32\bash.exe`, Windows 는 PATH 보다 System32 를 먼저 찾음)로 실행 → `D:/…/build.sh: No such file` rc=127
 - `tests/conftest.py` `bash_exe()` · `bash_syntax_ok()`: Windows 는 python.exe 옆 MSYS2 `usr/bin/bash.exe` 전체 경로 · System32 bash 는 쓰지 않음 · 없으면 건너뜀 → test_v044 · test_v051 · test_v028 (Windows 에서도 검사) + `test_v061_cases.py` 3개

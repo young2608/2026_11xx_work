@@ -42,10 +42,25 @@ def track_menu(parent, ctrl, keys_fn, single_key=None):
 
 
 def show_smart_menu(parent, ctrl, btn):
-    """스마트 재생목록 (W7) — 규칙으로 자동 생성, 고르면 바로 재생"""
+    """스마트 재생목록 (W7) — 규칙으로 자동 생성, 고르면 바로 재생
+    v062 (f88 N1): 목록 계산(라이브러리 통계 — 2만 곡이면 약 80 ms)은 작업 줄에서, 끝나면 메뉴를 띄움.
+    컨트롤러에 request_smart_lists 가 없으면(옛 · 가짜 컨트롤러) 전처럼 바로 계산"""
+    from ..domain.smart import RULES
+    req = getattr(ctrl, "request_smart_lists", None)
+    if req is None:
+        _smart_menu(parent, ctrl, btn, ctrl.smart_lists(RULES))
+        return
+
+    def ready(lists):
+        from PyQt6 import sip
+        if not (sip.isdeleted(btn) or sip.isdeleted(parent)):      # 그사이 창이 닫혔으면 띄우지 않음
+            _smart_menu(parent, ctrl, btn, lists)
+    req(RULES, ready)
+
+
+def _smart_menu(parent, ctrl, btn, lists):
     from ..domain.smart import RULES
     m = QMenu(parent)
-    lists = ctrl.smart_lists(RULES)                 # v019: 통계 1번 (전에는 규칙마다 + 고를 때 또 = 8번)
     for rid, (label, _desc) in RULES.items():
         keys = lists.get(rid, [])
         n = len(keys)

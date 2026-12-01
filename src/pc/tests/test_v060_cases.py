@@ -155,6 +155,7 @@ def test_smart_menu_counts_and_disabled(app, monkeypatch):
     c = _FakeCtrl()
     lists = {"liked": ["a", "b"], "top": ["c"]}
     c.smart_lists = lambda rules: (c.calls.append(("smart_lists", tuple(rules))), lists)[1]
+    c.request_smart_lists = None                     # v062 (f88 N1): 비동기 함수 없음 = 바로 계산하는 길 (비동기 길은 test_v062)
     btn = QPushButton()
     TM.show_smart_menu(btn, c, btn)
     m = shown[0]
@@ -238,19 +239,26 @@ def test_play_folder_empty_start_shuffle(app, ctrl, tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------- G3 라디오
+def _radio(app, ctrl, *a):
+    """v062 (f88 N1): 라디오 계산은 작업 줄 → 끝날 때까지 기다리고 결과 신호 처리"""
+    ctrl.radio(*a)
+    ctrl._jobs.waitForDone(5000)
+    app.processEvents()
+
+
 def test_radio_current_other_and_none(app, ctrl):
     keys = _keys(ctrl)
     ctrl.play_index(0)
-    ctrl.radio()                                                       # 지금 곡 = 기준 → 대기열에 비슷한 곡 (같은 폴더)
+    _radio(app, ctrl)                                                       # 지금 곡 = 기준 → 대기열에 비슷한 곡 (같은 폴더)
     assert ctrl.msgs[-1].startswith("라디오: 비슷한 곡") and len(ctrl.queue) == 3
-    ctrl.radio(keys[1])                                                # 다른 곡 = 믹스로 재생
+    _radio(app, ctrl, keys[1])                                                # 다른 곡 = 믹스로 재생
     assert ctrl.msgs[-1].startswith("라디오 재생") and ctrl.pl.items[ctrl.pl.current].path == ctrl.files[1]
     ctrl.library.db.execute("UPDATE tracks SET folder = path, artist = key, album = key, genre = ''")
-    ctrl.radio(keys[2])
+    _radio(app, ctrl, keys[2])
     assert ctrl.msgs[-1] == "비슷한 곡이 없습니다 (라이브러리 폴더를 추가해 보세요)"
     ctrl.pl.current = -1
     n = len(ctrl.msgs)
-    ctrl.radio()                                                       # 곡 없음 = 아무것도 안 함
+    _radio(app, ctrl)                                                       # 곡 없음 = 아무것도 안 함
     assert len(ctrl.msgs) == n
 
 

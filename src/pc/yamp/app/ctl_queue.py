@@ -10,6 +10,7 @@ import time
 from ..data.playlist import Track
 from ..core.keys import track_key
 from ..domain import recommend as R
+from .jobs import Job
 
 log = logging.getLogger("yamp.ctrl")
 
@@ -79,14 +80,27 @@ class QueueMixin:
         log.info("mix %s %d", title, len(ts))
 
     def radio(self, item=None):
-        """B3: 이 곡으로 라디오 (item: 목록 인덱스 / key / None=현재 곡)"""
+        """B3: 이 곡으로 라디오 (item: 목록 인덱스 / key / None=현재 곡)
+        v062 (f88 N1): 비슷한 곡 계산(통계 · 같이 들은 곡 · 유사도 — 2만 곡이면 약 90 ms)은 작업 줄에서 →
+        결과가 오면 _radio_done (UI 스레드는 기준 곡 저장만). 두 번 누르면 마지막 요청 결과만 씀"""
         t = self._tracks_from([item])[0] if item is not None and self._tracks_from([item]) else self.current_track()
         if not t:
             return
         seed = self._lib_upsert(t) if not self.library.has(t.uid) else track_key(t.uid)
-        now = int(time.time())
-        keys = R.similar(self.library.stats(now), seed, self.library.co_pairs(),
-                         self.library.recent_keys(now), rng=random.Random())
+        lib = self.library
+        self._radio_gen = getattr(self, "_radio_gen", 0) + 1
+        gen = self._radio_gen
+
+        def work():
+            now = int(time.time())
+            return ("radio", (gen, seed, R.similar(lib.stats(now), seed, lib.co_pairs(), lib.recent_keys(now),
+                                                   rng=random.Random())))
+        self._jobs.start(Job(work, self._jem))
+
+    def _radio_done(self, val):
+        gen, seed, keys = val
+        if self._closed or gen != getattr(self, "_radio_gen", 0):     # 종료 뒤 · 더 새 요청이 있음 → 버림
+            return
         if len(keys) <= 1:
             self.message.emit("비슷한 곡이 없습니다 (라이브러리 폴더를 추가해 보세요)")
             return
