@@ -125,6 +125,9 @@ object FolderTree {
 /** 파형 시크바용 피크 버킷 (순수 — data/Waveform.kt 의 디코더가 PCM 을 넣음) */
 class WavePeaks(val n: Int, private val durationUs: Long) {
     val peaks = FloatArray(n)
+    /** v042 (f71 M2): 칸마다 소리 크기 합 · 프레임 수 → 평균 (최대값은 압축 음원에서 늘 꼭대기 → 벽돌 모양) */
+    private val sums = DoubleArray(n)
+    private val counts = IntArray(n)
 
     private fun bucket(timeUs: Long): Int =
         if (durationUs <= 0) 0 else ((timeUs.toDouble() / durationUs) * n).toInt().coerceIn(0, n - 1)
@@ -140,6 +143,7 @@ class WavePeaks(val n: Int, private val durationUs: Long) {
             val b = bucket(timeUs + (f * frameUs).toLong())
             val fv = m / 32768f
             if (fv > peaks[b]) peaks[b] = fv
+            sums[b] += fv; counts[b]++
             i += ch; f++
         }
     }
@@ -155,6 +159,7 @@ class WavePeaks(val n: Int, private val durationUs: Long) {
             val b = bucket(timeUs + (f * frameUs).toLong())
             val fv = m.coerceAtMost(1f)
             if (fv > peaks[b]) peaks[b] = fv
+            sums[b] += fv; counts[b]++
             i += ch; f++
         }
     }
@@ -166,8 +171,19 @@ class WavePeaks(val n: Int, private val durationUs: Long) {
         return FloatArray(n) { (peaks[it] / mx).coerceIn(0f, 1f) }
     }
 
+    /** v042 (f71 M2): 칸 평균 소리 크기 0..1 (가장 큰 칸 = 1) */
+    fun loud(): FloatArray {
+        val m = FloatArray(n) { if (counts[it] > 0) (sums[it] / counts[it]).toFloat() else 0f }
+        val mx = m.maxOrNull() ?: 0f
+        if (mx <= 1e-6f) return m
+        return FloatArray(n) { (m[it] / mx).coerceIn(0f, 1f) }
+    }
+
+    /** v042 캐시 형식 v2: [피크 n] + [평균 n] (2n 바이트) */
+    fun combined(): FloatArray = normalized() + loud()
+
     companion object {
-        /** 캐시 파일 형식: 1바이트 × n (0..255) */
+        /** 캐시 파일 형식: 1바이트 × n (0..255) — v042: 2n (피크 + 평균), 예전 n 바이트 캐시는 다시 계산 */
         fun encode(v: FloatArray): ByteArray = ByteArray(v.size) { (v[it].coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte() }
         fun decode(b: ByteArray): FloatArray = FloatArray(b.size) { (b[it].toInt() and 0xff) / 255f }
     }

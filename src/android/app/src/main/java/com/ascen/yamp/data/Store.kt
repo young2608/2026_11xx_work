@@ -55,6 +55,36 @@ class Store(private val ctx: Context) {
     var visBarStyle: String
         get() = sp.getString("vis_bar_style", "round") ?: "round"
         set(v) = sp.edit().putString("vis_bar_style", v).apply()
+
+    /** v042 (f71): 움직임 강도 normal / strong / max (기본 = max) */
+    var visMotion: String
+        get() = sp.getString("vis_motion", "max") ?: "max"
+        set(v) = sp.edit().putString("vis_motion", v).apply()
+
+    /** v043 (f75): 움직임 속도 slow / normal / fast (기본 = normal) */
+    var visSpeed: String
+        get() = sp.getString("vis_speed", "normal") ?: "normal"
+        set(v) = sp.edit().putString("vis_speed", v).apply()
+
+    /** v042 (f72 V1): 모드별 세부 모양 'wave:curve,radial:line,…' */
+    var visSubStyle: String
+        get() = sp.getString("vis_sub_style", "") ?: ""
+        set(v) = sp.edit().putString("vis_sub_style", v).apply()
+
+    /** v042 (f71 B): 최대로 키운 카드 id (빈 값 = 없음) */
+    var blockMax: String
+        get() = sp.getString("block_max", "") ?: ""
+        set(v) = sp.edit().putString("block_max", v).apply()
+
+    /** v042 (f71 L1): 가사 전체 화면 글자 sp (0 = 가사 글자 × 1.6) */
+    var lyricsFullSp: Int
+        get() = sp.getInt("lyrics_full_sp", 0)
+        set(v) = sp.edit().putInt("lyrics_full_sp", v).apply()
+
+    /** v042 (f72 V3): 앨범아트 카드의 스펙트럼 장식 켬 */
+    var artSpectrum: Boolean
+        get() = sp.getBoolean("art_spectrum", true)
+        set(v) = sp.edit().putBoolean("art_spectrum", v).apply()
     var lastIndex: Int
         get() = sp.getInt(KEY_LAST_INDEX, -1)
         set(v) = sp.edit().putInt(KEY_LAST_INDEX, v).apply()

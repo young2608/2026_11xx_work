@@ -42,7 +42,7 @@ object Waveform {
     fun cached(ctx: Context, key: String): FloatArray? {
         val f = cacheFile(ctx, key)
         if (!f.exists()) return null
-        return runCatching { WavePeaks.decode(f.readBytes()) }.getOrNull()?.takeIf { it.size == BUCKETS }
+        return runCatching { WavePeaks.decode(f.readBytes()) }.getOrNull()?.takeIf { it.size == BUCKETS * 2 }   // v042: 피크 + 평균 (예전 n = 다시 계산)
     }
 
     suspend fun load(ctx: Context, t: Track, key: String): FloatArray? = withContext(Dispatchers.Default) {
@@ -147,7 +147,7 @@ object Waveform {
                     if (endUs > 0 && info.presentationTimeUs > endUs) break
                 }
             }
-            return peaks.normalized()
+            return peaks.combined()
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }

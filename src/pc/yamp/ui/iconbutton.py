@@ -85,7 +85,9 @@ class TipStyle(QProxyStyle):
     SCALED = (QStyle.PixelMetric.PM_SmallIconSize, QStyle.PixelMetric.PM_IndicatorWidth, QStyle.PixelMetric.PM_IndicatorHeight,
               QStyle.PixelMetric.PM_ExclusiveIndicatorWidth, QStyle.PixelMetric.PM_ExclusiveIndicatorHeight,
               QStyle.PixelMetric.PM_SliderThickness, QStyle.PixelMetric.PM_SliderLength,
-              QStyle.PixelMetric.PM_SliderControlThickness, QStyle.PixelMetric.PM_MenuButtonIndicator)
+              QStyle.PixelMetric.PM_SliderControlThickness, QStyle.PixelMetric.PM_MenuButtonIndicator,
+              # v035 (f63 F5): 트리 들여쓰기 · 머리글 정렬 표시도 (16pt 에서 펼치기 칸이 좁고 ▲ 가 점처럼 작던 것)
+              QStyle.PixelMetric.PM_TreeViewIndentation, QStyle.PixelMetric.PM_HeaderMarkSize)
 
     def pixelMetric(self, metric, option=None, widget=None):
         """v025: 입력칸 안 아이콘(돋보기 · 지우기 ×) = 18px × 글자 배율 (기본 16px 은 얇고 작게 보였음)"""
@@ -95,6 +97,12 @@ class TipStyle(QProxyStyle):
         if metric in self.SCALED:
             return scaled_metric(v, metrics.k())
         return v
+
+    def drawPrimitive(self, pe, option, painter, widget=None):
+        """v035 (f63 F4 · F5): 큰 글자에서 콤보 ▾ · 트리 ▸ 같은 작은 화살표를 벡터로 크게 (10pt = 스타일 그대로)"""
+        from . import style_arrows
+        if not style_arrows.draw(pe, option, painter, metrics.k()):
+            super().drawPrimitive(pe, option, painter, widget)
 
     def styleHint(self, hint, option=None, widget=None, returnData=None):
         if hint == QStyle.StyleHint.SH_ToolTip_WakeUpDelay:

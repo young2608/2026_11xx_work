@@ -121,6 +121,7 @@ def test_waveform_seek_same_pixels_and_cached(app):
     from yamp.ui.neon import WaveformSeek
     ws = WaveformSeek()
     ws.resize(997, 44)
+    ws.set_motion("normal")                      # v042: '보통' = 예전 막대 그림 그대로 (강하게 · 최대 = 두 겹)
     ws.set_peaks([abs(np.sin(i / 7.0)) for i in range(240)])
     ws.dur_ms = 180_000
     for pos in (0, 1, 61_234, 90_000, 179_999, 180_000):
@@ -229,8 +230,14 @@ def test_play_folder_uses_given_tracks(tmp_path, app):
         pass
     c = C()
     c.folder_tracks = lambda *a, **k: pytest.fail("폴더를 다시 돌면 안 됨")
-    c._finish_record = lambda *_a: (_ for _ in ()).throw(StopIteration)
-    with pytest.raises(StopIteration):
+    class _Stop(Exception):
+        """v040 (f69 R1): 제너레이터 .throw(StopIteration) 은 Python 3.10 에서 RuntimeError 로 바뀜 (PEP 479) → 전용 예외"""
+
+    def _stop(*_a):
+        raise _Stop
+
+    c._finish_record = _stop
+    with pytest.raises(_Stop):
         c.play_folder(str(tmp_path), tracks=[Track(str(tmp_path / "a.mp3"))])
 
 

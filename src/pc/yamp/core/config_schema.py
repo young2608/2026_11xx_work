@@ -44,8 +44,10 @@ shuffle          = 0
 #   neon (이전 기본) / dark / classic
 #   단계 테마 (vr0.1.0.024): light1~light5 = 라이트 · 라이트+ … 라이트++++ (+ 마다 덜 눈부시게)
 #                            dark1~dark5   = 다크 · 다크+ … 다크++++ (+ 마다 더 어둡게, dark5 = OLED 검정)
+#   테마 가족 (vr0.1.0.037): light_orange1~5 · light_blue1~5 · light_green1~5 = 라이트 주황 · 파랑 · 초록
+#                            dark_black1~5 · dark_gray1~5 · dark_navy1~5       = 다크 검정 · 회색 · 남색
 theme            = sunny
-# Windows 어두운 모드 따라가기 (1 = 어두운 모드일 때 sunny → night_sunny, lightN → darkN, 밝은 테마 → dark)
+# Windows 어두운 모드 따라가기 (1 = 어두운 모드일 때 sunny → night_sunny, lightN → darkN, light_orange/blue/greenN → dark_black/navy/grayN, 밝은 테마 → dark)
 follow_system_dark = 0
 always_on_top    = 0
 spectrum         = 1
@@ -212,6 +214,11 @@ STATE_DEFAULTS = {
     "now_split": [],          # vr0.1.0.015: 지금 재생 블럭 높이 [곡 정보, 소리 시각화, 다음 곡] (끌어서 조절)
     "vis_mode": "chart",      # vr0.1.0.014: 비주얼라이저 모드 bars / wave / radial / gram / chart (v027 원형 · 스펙트로그램)
     "vis_bar_style": "round",  # vr0.1.0.027: 스펙트럼 막대 모양 round / led / mirror / reflex
+    "vis_motion": "max",       # vr0.1.0.042 (f71): 움직임 강도 normal / strong / max (비주얼라이저 블럭 형태 줄)
+    "vis_speed": "normal",     # vr0.1.0.043 (f75): 움직임 속도 slow / normal / fast (형태 줄)
+    "vis_sub_style": "",       # vr0.1.0.042 (f72): 모드별 세부 모양 'wave:fill,radial:line,gram:theme,chart:line'
+    "block_max": "",           # vr0.1.0.042 (f71 B): 최대로 키운 블럭 키 (예: main.vis) — 빈 값 = 없음 (최소 = folds, 중간 = 기본)
+    "lyrics_full_pt": 0,       # vr0.1.0.042 (f71 L1): 가사 전체 화면 글자 pt (0 = 가사 글자 × 1.6)
 }
 # (v019 정리) 위 표에서 주석이 한 줄에 몰려 있던 항목 설명:
 #   resume_pos      vr0.1.0.010: 긴 파일 이어 듣기 {곡 uid: ms} (최근 200개)
@@ -221,7 +228,9 @@ STATE_DEFAULTS = {
 
 CHOICES = {"log_level": ("DEBUG", "INFO", "WARNING", "ERROR"), "repeat": ("off", "all", "one"),
            "theme": ("sunny", "clean_blue", "mint", "cherry", "night_sunny", "neon", "dark", "classic", "light",
-                     "light1", "light2", "light3", "light4", "light5", "dark1", "dark2", "dark3", "dark4", "dark5"), "folder_sort": ("name", "title", "added"), "audio_backend": ("qt", "mpv"),
+                     "light1", "light2", "light3", "light4", "light5", "dark1", "dark2", "dark3", "dark4", "dark5",
+                     *(f"{k}{i}" for k in ("light_orange", "light_blue", "light_green", "dark_black", "dark_gray", "dark_navy")
+                       for i in range(1, 6))), "folder_sort": ("name", "title", "added"), "audio_backend": ("qt", "mpv"),
            "replaygain": ("off", "track", "album"), "layout": ("simple", "classic"),
            "end_action": ("stop", "sleep", "shutdown")}
 

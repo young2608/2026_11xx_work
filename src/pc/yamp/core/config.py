@@ -15,6 +15,7 @@ state.json (data_dir 안) : 창 위치, 볼륨, 마지막 곡·위치, 곡별 �
 """
 import json
 import logging
+import math
 import os
 import re
 import sys
@@ -72,6 +73,16 @@ def convert(key: str, raw: str, default):
     if lo is not None:
         v = min(max(v, type(default)(lo)), type(default)(hi))
     return v
+
+
+def state_type_ok(v, default) -> bool:
+    """state.json 값이 기본값과 같은 종류인지 (v046, f78 R6) — 숫자 기본값은 숫자(정수 · 실수)면 OK, bool 은 bool, 나머지는 같은 타입.
+    전: 'lyrics_full_pt': "abc" 처럼 틀린 값을 그대로 읽어 int() 에서 예외 → 가사 전체 화면 등이 동작 안 함"""
+    if isinstance(default, bool):
+        return isinstance(v, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)   # NaN · inf 제외
+    return isinstance(v, type(default))
 
 
 def to_text(v) -> str:
@@ -213,8 +224,8 @@ class Config:
             raw = json.loads(self.state_path.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
                 for k, v in raw.items():
-                    if k in STATE_DEFAULTS:
-                        self.state[k] = v
+                    if k in STATE_DEFAULTS and state_type_ok(v, STATE_DEFAULTS[k]):
+                        self.state[k] = v                     # v046 (f78 R6): 타입이 틀린 값(손으로 고친 'abc' 등)은 버리고 기본값
         except FileNotFoundError:
             pass
         except (OSError, ValueError):

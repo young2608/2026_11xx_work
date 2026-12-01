@@ -69,10 +69,10 @@ internal fun SettingsViewCard(vm: AppViewModel, tick: Int, bump: () -> Unit, onS
     @Composable fun toggle(label: String, value: Boolean, set: (Boolean) -> Unit) = SettingToggle(label, value, bump, set)
     CollapsibleCard("set_view", "화면") {
         if (tick < 0) Text("")                     // Store 값 바뀐 뒤 카드 내용 다시 그리기 (카드 안에서 tick 읽기 — v030 재검)
-        // vr0.1.0.011 (f19): 색 견본 칩 8개 (누르면 바로 적용) + 기기 어두운 모드 따라가기
+        // vr0.1.0.011 (f19): 색 견본 칩 (누르면 바로 적용, v037: 48개) + 기기 어두운 모드 따라가기
         Text("테마", color = s.dim, fontSize = 12.sp)
         ThemePicker(vm.theme) { vm.setThemeName(it) }
-        toggle("기기 어두운 모드 따라가기 (써니 → 나이트 써니, 밝은 테마 → 다크 블루)", vm.followSystemDark) { vm.setFollowSystemDark(it) }
+        toggle("기기 어두운 모드 따라가기 (써니 → 나이트 써니, 라이트 n → 다크 n, 주황 → 검정 · 파랑 → 남색 · 초록 → 회색)", vm.followSystemDark) { vm.setFollowSystemDark(it) }
         Text("가사 글자 크기", color = s.dim, fontSize = 12.sp)
         Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(14, 17, 20, 24).forEach { sp -> Pill("${sp}sp", on = vm.fontSp == sp, onClick = { vm.setFont(sp) }) }

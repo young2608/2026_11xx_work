@@ -57,63 +57,76 @@ def decode(raw: bytes) -> str:
 
 
 def parse(text: str, base_dir: str = "") -> list[CueTrack]:
-    album = performer = genre = date = ""
-    album_rg: dict = {}
-    cur_file = ""
+    """v058 (f85 R1): 59줄 → 줄 읽기 (_parse_line) · 곡 만들기 (_build) — 결과 같음"""
+    hd = {"album": "", "performer": "", "genre": "", "date": "", "rg": {}}     # 앨범(첫 TRACK 전) 정보
+    st = {"file": "", "t": None}                                                 # 지금 FILE · 지금 TRACK
     tracks: list[dict] = []
-    t = None
     for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         line = raw.strip()
-        if not line:
-            continue
-        key = line.split()[0].upper()
-        if key == "FILE":
-            name = _arg(line)
-            cur_file = str(Path(base_dir) / name) if base_dir and not Path(name).is_absolute() else name
-        elif key == "TRACK":
-            parts = line.split()
-            if len(parts) >= 3 and parts[2].upper() != "AUDIO":
-                t = None
-                continue
-            t = {"number": int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else len(tracks) + 1,
-                 "file": cur_file, "title": "", "performer": "", "start": None, "rg": {}}
-            tracks.append(t)
-        elif key == "TITLE":
-            if t is None:
-                album = _arg(line)
-            else:
-                t["title"] = _arg(line)
-        elif key == "PERFORMER":
-            if t is None:
-                performer = _arg(line)
-            else:
-                t["performer"] = _arg(line)
-        elif key == "INDEX" and t is not None:
-            parts = line.split()
-            if len(parts) >= 3 and parts[1] == "01":
-                t["start"] = index_ms(parts[2])
-        elif key == "REM" and len(line.split()) >= 3 and line.split()[1].upper().startswith("REPLAYGAIN_"):
-            parts = line.split(None, 2)
-            k = parts[1].lower()
-            v = parts[2].strip().strip('"')
-            if k in ("replaygain_album_gain", "replaygain_album_peak"):
-                album_rg[k] = v
-            elif k in ("replaygain_track_gain", "replaygain_track_peak") and t is not None:
-                t["rg"][k] = v
-        elif key == "REM" and t is None:
-            parts = line.split(None, 2)
-            if len(parts) >= 3 and parts[1].upper() == "GENRE":
-                genre = parts[2].strip().strip('"')
-            elif len(parts) >= 3 and parts[1].upper() == "DATE":
-                date = parts[2].strip().strip('"')
+        if line:
+            _parse_line(line, base_dir, hd, st, tracks)
+    return _build(tracks, hd)
+
+
+def _parse_line(line: str, base_dir: str, hd: dict, st: dict, tracks: list):
+    key = line.split()[0].upper()
+    t = st["t"]
+    if key == "FILE":
+        name = _arg(line)
+        st["file"] = str(Path(base_dir) / name) if base_dir and not Path(name).is_absolute() else name
+    elif key == "TRACK":
+        st["t"] = _new_track(line, st["file"], tracks)
+    elif key in ("TITLE", "PERFORMER"):
+        if t is None:
+            hd["album" if key == "TITLE" else "performer"] = _arg(line)
+        else:
+            t[key.lower()] = _arg(line)
+    elif key == "INDEX" and t is not None:
+        parts = line.split()
+        if len(parts) >= 3 and parts[1] == "01":
+            t["start"] = index_ms(parts[2])
+    elif key == "REM":
+        _rem(line, t, hd)
+
+
+def _new_track(line: str, cur_file: str, tracks: list) -> dict:
+    """TRACK nn AUDIO → 곡 dict (목록에 넣음)
+    v058 (f85 B1): AUDIO 아닌 트랙(데이터 트랙)도 버릴 dict 를 돌려줌 — 전에는 None 이라 그 트랙의 TITLE · PERFORMER 가
+    앨범 이름 · 앨범 가수를 덮어씀 (혼합 모드 CD 의 CUE). 목록에는 넣지 않음"""
+    parts = line.split()
+    t = {"number": int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else len(tracks) + 1,
+         "file": cur_file, "title": "", "performer": "", "start": None, "rg": {}}
+    if not (len(parts) >= 3 and parts[2].upper() != "AUDIO"):
+        tracks.append(t)
+    return t
+
+
+def _rem(line: str, t, hd: dict):
+    """REM REPLAYGAIN_* (앨범 · 곡) · REM GENRE · REM DATE (앨범 부분에서만)"""
+    if len(line.split()) >= 3 and line.split()[1].upper().startswith("REPLAYGAIN_"):
+        parts = line.split(None, 2)
+        k = parts[1].lower()
+        v = parts[2].strip().strip('"')
+        if k in ("replaygain_album_gain", "replaygain_album_peak"):
+            hd["rg"][k] = v
+        elif k in ("replaygain_track_gain", "replaygain_track_peak") and t is not None:
+            t["rg"][k] = v
+    elif t is None:
+        parts = line.split(None, 2)
+        if len(parts) >= 3 and parts[1].upper() in ("GENRE", "DATE"):
+            hd[parts[1].lower()] = parts[2].strip().strip('"')
+
+
+def _build(tracks: list, hd: dict) -> list[CueTrack]:
+    """INDEX 01 이 있는 곡만 · 끝 = 같은 파일의 다음 곡 시작 (마지막 = -1)"""
     out: list[CueTrack] = []
     valid = [x for x in tracks if x["start"] is not None]
     for i, x in enumerate(valid):
         nxt = valid[i + 1] if i + 1 < len(valid) else None
         end = nxt["start"] if nxt is not None and nxt["file"] == x["file"] else -1
         out.append(CueTrack(x["number"], x["file"], x["title"] or f"Track {x['number']:02d}",
-                            x["performer"] or performer, album, x["start"], end, genre, date,
-                            {**album_rg, **x["rg"]}))
+                            x["performer"] or hd["performer"], hd["album"], x["start"], end, hd["genre"], hd["date"],
+                            {**hd["rg"], **x["rg"]}))
     return out
 
 

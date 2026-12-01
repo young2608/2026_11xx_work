@@ -107,62 +107,79 @@ def read_tags(path: str, want_cover: bool = False) -> TagInfo:
 
 
 def _fill(info: TagInfo, f, want_cover: bool):
+    """v036 (f64 R1): 75줄 → 형식 정보 + 태그 종류별 읽기 3개 (ID3 · MP4 · Vorbis). 읽는 순서 · 결과 같음"""
     tname = type(f).__name__
     info.codec = _CODEC_BY_TYPE.get(tname, "")
-    st = getattr(f, "info", None)
-    if st is not None:
-        info.bits = int(getattr(st, "bits_per_sample", 0) or 0)
-        if tname == "MP4":
-            c = str(getattr(st, "codec", "") or "").lower()
-            info.codec = "ALAC" if c.startswith("alac") else "AAC"
-        if tname in ("MP3", "OggVorbis", "OggOpus", "ASF", "Musepack", "AAC") or info.codec == "AAC":
-            info.bits = 0
-        info.duration = float(getattr(st, "length", 0) or 0)
-        br = getattr(st, "bitrate", 0) or 0
-        info.bitrate = int(br // 1000) if br > 10000 else int(br)
-        info.samplerate = int(getattr(st, "sample_rate", 0) or 0)
-        info.channels = int(getattr(st, "channels", 0) or 0)
+    _fill_stream(info, getattr(f, "info", None), tname)
     tags = f.tags
     if tags is None:
         return
     keys = set(tags.keys()) if hasattr(tags, "keys") else set()
-    # ID3 (mp3)
     if any(k.startswith(("TIT2", "TPE1", "USLT", "SYLT", "APIC")) for k in keys):
-        info.title = _first(getattr(tags.get("TIT2"), "text", None))
-        info.artist = _first(getattr(tags.get("TPE1"), "text", None))
-        info.album = _first(getattr(tags.get("TALB"), "text", None))
-        info.genre = _first(getattr(tags.get("TCON"), "text", None))
-        info.year = _first(getattr(tags.get("TDRC"), "text", None))[:4]
-        for k in keys:
-            if k.upper().startswith("TXXX:REPLAYGAIN_"):
-                info.rg[k[5:].lower()] = _first(getattr(tags[k], "text", None))
-        sylt = [tags[k] for k in keys if k.startswith("SYLT")]
-        uslt = [tags[k] for k in keys if k.startswith("USLT")]
-        if sylt:
-            info.lyrics = _sylt_to_lrc(sylt[0])
-        elif uslt:
-            info.lyrics = str(uslt[0].text or "")
-        if want_cover:
-            apic = [tags[k] for k in keys if k.startswith("APIC")]
-            if apic:
-                info.cover = bytes(apic[0].data)
+        _fill_id3(info, tags, keys, want_cover)
+    elif "\xa9nam" in keys or "\xa9ART" in keys:
+        _fill_mp4(info, tags, keys, want_cover)
+    else:
+        _fill_vorbis(info, f, tags, keys, want_cover)
+
+
+def _fill_stream(info: TagInfo, st, tname: str):
+    """형식 · 비트 · 길이 · 비트레이트 · 표본율 · 채널 (mutagen 의 f.info)"""
+    if st is None:
         return
-    # MP4 (m4a)
-    if "\xa9nam" in keys or "\xa9ART" in keys:
-        info.title = _first(tags.get("\xa9nam"))
-        info.artist = _first(tags.get("\xa9ART"))
-        info.album = _first(tags.get("\xa9alb"))
-        info.lyrics = _first(tags.get("\xa9lyr"))
-        info.genre = _first(tags.get("\xa9gen"))
-        info.year = _first(tags.get("\xa9day"))[:4]
-        for k in keys:
-            if k.lower().startswith("----:com.apple.itunes:replaygain_"):
-                v = tags[k][0] if tags[k] else b""
-                info.rg[k.split(":")[-1].lower()] = v.decode("utf-8", "replace") if isinstance(v, (bytes, bytearray)) else str(v)
-        if want_cover and tags.get("covr"):
-            info.cover = bytes(tags["covr"][0])
-        return
-    # Vorbis comment (flac/ogg/opus)
+    info.bits = int(getattr(st, "bits_per_sample", 0) or 0)
+    if tname == "MP4":
+        c = str(getattr(st, "codec", "") or "").lower()
+        info.codec = "ALAC" if c.startswith("alac") else "AAC"
+    if tname in ("MP3", "OggVorbis", "OggOpus", "ASF", "Musepack", "AAC") or info.codec == "AAC":
+        info.bits = 0
+    info.duration = float(getattr(st, "length", 0) or 0)
+    br = getattr(st, "bitrate", 0) or 0
+    info.bitrate = int(br // 1000) if br > 10000 else int(br)
+    info.samplerate = int(getattr(st, "sample_rate", 0) or 0)
+    info.channels = int(getattr(st, "channels", 0) or 0)
+
+
+def _fill_id3(info: TagInfo, tags, keys, want_cover: bool):
+    """ID3 (mp3 · aiff · wav …)"""
+    info.title = _first(getattr(tags.get("TIT2"), "text", None))
+    info.artist = _first(getattr(tags.get("TPE1"), "text", None))
+    info.album = _first(getattr(tags.get("TALB"), "text", None))
+    info.genre = _first(getattr(tags.get("TCON"), "text", None))
+    info.year = _first(getattr(tags.get("TDRC"), "text", None))[:4]
+    for k in keys:
+        if k.upper().startswith("TXXX:REPLAYGAIN_"):
+            info.rg[k[5:].lower()] = _first(getattr(tags[k], "text", None))
+    sylt = [tags[k] for k in keys if k.startswith("SYLT")]
+    uslt = [tags[k] for k in keys if k.startswith("USLT")]
+    if sylt:
+        info.lyrics = _sylt_to_lrc(sylt[0])
+    elif uslt:
+        info.lyrics = str(uslt[0].text or "")
+    if want_cover:
+        apic = [tags[k] for k in keys if k.startswith("APIC")]
+        if apic:
+            info.cover = bytes(apic[0].data)
+
+
+def _fill_mp4(info: TagInfo, tags, keys, want_cover: bool):
+    """MP4 (m4a · m4b · alac)"""
+    info.title = _first(tags.get("\xa9nam"))
+    info.artist = _first(tags.get("\xa9ART"))
+    info.album = _first(tags.get("\xa9alb"))
+    info.lyrics = _first(tags.get("\xa9lyr"))
+    info.genre = _first(tags.get("\xa9gen"))
+    info.year = _first(tags.get("\xa9day"))[:4]
+    for k in keys:
+        if k.lower().startswith("----:com.apple.itunes:replaygain_"):
+            v = tags[k][0] if tags[k] else b""
+            info.rg[k.split(":")[-1].lower()] = v.decode("utf-8", "replace") if isinstance(v, (bytes, bytearray)) else str(v)
+    if want_cover and tags.get("covr"):
+        info.cover = bytes(tags["covr"][0])
+
+
+def _fill_vorbis(info: TagInfo, f, tags, keys, want_cover: bool):
+    """Vorbis comment (flac · ogg · opus) — 키 대소문자 무시"""
     low = {k.lower(): k for k in keys}
 
     def g(name):

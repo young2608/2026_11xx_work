@@ -59,7 +59,7 @@ class SpeedDialog(QDialog):
 class EqDialog(QDialog):
     def __init__(self, ctrl, parent=None):
         super().__init__(parent)
-        self.ctrl = ctrl
+        self.ctrl = ctrl                                 # v058 (f85 R1): 밴드 막대는 _band_grid (46 → 31줄)
         self.setWindowTitle("이퀄라이저 (10밴드)")
         v = QVBoxLayout(self)
         ok = getattr(ctrl.engine, "supports_eq", False)
@@ -77,10 +77,20 @@ class EqDialog(QDialog):
         top.addStretch(1)
         top.addWidget(self.preset)
         v.addLayout(top)
+        g = self._band_grid(parse_eq_bands(ctrl.cfg["eq_bands"]))
+        v.addLayout(g)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(self.close)
+        v.addWidget(bb)
+        self.on.toggled.connect(self._changed)
+        self.preset.activated.connect(self._preset)
+        self._labels()
+
+    def _band_grid(self, bands) -> QGridLayout:
+        """10밴드: 위 = 값 · 가운데 = 세로 막대 (-12~+12 dB) · 아래 = 주파수"""
         g = QGridLayout()
         self.sl = []
         self.vals = []
-        bands = parse_eq_bands(ctrl.cfg["eq_bands"])
         for i, fq in enumerate(EQ_FREQS):
             s = QSlider(Qt.Orientation.Vertical)
             s.setRange(-12, 12)
@@ -96,13 +106,7 @@ class EqDialog(QDialog):
             s.valueChanged.connect(self._changed)
             self.sl.append(s)
             self.vals.append(lv)
-        v.addLayout(g)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        bb.rejected.connect(self.close)
-        v.addWidget(bb)
-        self.on.toggled.connect(self._changed)
-        self.preset.activated.connect(self._preset)
-        self._labels()
+        return g
 
     def _labels(self):
         for s, l in zip(self.sl, self.vals):

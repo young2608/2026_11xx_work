@@ -38,6 +38,9 @@ IOS_IN_ALL=1
 ```
 `ios.cfg` 는 git 에 올라가지 않습니다. `GH_REPO` 가 비어 있으면 iOS 단계는 건너뛰고 PC · Android 빌드만 합니다.
 
+**v037 (f65)**: `build_all.cmd` (all) 에서 **gh 가 없거나 · git 이 없거나 · GitHub 로그인 전**이면 iPhone 은 실패가 아니라 **건너뜀** 으로 표시되고
+이유와 할 일(설치 명령)이 함께 나옵니다 — 전체 결과(BUILD_RESULT)는 PC · Android 로 판단. `build_all.cmd ios` 처럼 iOS 만 따로 실행하면 그대로 실패로 알려 줍니다.
+
 ### 1.4 아이폰 · 설치 도구 (Windows)
 1. **iTunes · iCloud 를 Apple 홈페이지 버전으로 설치** (Microsoft Store 버전은 Sideloadly 가 인식하지 못함)
 2. **Sideloadly** 설치 (sideloadly.io)
@@ -80,7 +83,8 @@ build_all.cmd          ← PC exe + Android apk + 아이폰 ipa 모두 (ios.cfg 
 ## 5. 자주 묻는 것
 | 증상 | 해결 |
 |---|---|
-| `GitHub 로그인 필요` | MSYS2 에서 `gh auth login` |
+| `iPhone : 건너뜀 (gh(GitHub CLI) 없음 …)` | MSYS2 에서 `pacman -S mingw-w64-ucrt-x86_64-github-cli` → `gh auth login` (1.2) |
+| `iPhone : 건너뜀 (GitHub 로그인 전 …)` · `GitHub 로그인 필요` | MSYS2 에서 `gh auth login` |
 | `push 실패` | `gh auth login` 계정이 저장소에 쓰기 권한이 있는지 · 저장소 이름 · `ymp3player` 브랜치에 다른 기록이 있으면 `GH_BRANCH` 를 새 이름으로 (ios.yml 의 `branches:` 도 같이) |
 | `빌드 실행을 찾지 못함` | 저장소 Settings → Actions 가 켜져 있는지 · Actions 화면에서 실행이 생겼는지 |
 | Sideloadly 가 아이폰을 못 찾음 | Apple 홈페이지판 iTunes · iCloud 설치, USB 재연결, 신뢰 |

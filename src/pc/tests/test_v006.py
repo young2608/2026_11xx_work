@@ -158,9 +158,13 @@ def test_format_label_and_tags(tmp_path):
     assert codec_from_ext("x.dff") == "DSD" and codec_from_ext("x.FLAC") == "FLAC"
     for e in (".flac", ".wav", ".aiff", ".ape", ".wv", ".dsf", ".opus", ".m4a", ".wma"):
         assert P.is_audio("a" + e)
-    pytest.importorskip("soundfile")          # 실제 FLAC 헤더(24bit/96k)가 필요한 부분만
     from yamp.data.tags import read_tags
-    _write_audio(tmp_path / "hi.flac", 0.5, 96000, subtype="PCM_24")
+    try:                                       # v040 (f69 R2): soundfile 없으면 FLAC 머리만 써서 같은 검사 (건너뜀 0)
+        import soundfile  # noqa: F401
+        _write_audio(tmp_path / "hi.flac", 0.5, 96000, subtype="PCM_24")
+    except ImportError:
+        from conftest import write_flac_header
+        write_flac_header(tmp_path / "hi.flac", 0.5, 96000, 24)
     i = read_tags(str(tmp_path / "hi.flac"))
     assert i.format_label == "FLAC 24bit/96kHz" and i.hires
 

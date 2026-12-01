@@ -6,4 +6,5 @@ PyQt6>=6.5
 numpy>=1.24
 mutagen>=1.46
 pytest>=7
+PyYAML>=6          # v034: iOS 설정 확인 테스트 (없으면 그 테스트만 건너뜀)
 pyinstaller>=6

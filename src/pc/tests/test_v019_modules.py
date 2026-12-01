@@ -50,9 +50,9 @@ def test_pure_modules_have_no_qt():
 
 
 def test_every_module_stays_small():
-    """v007 규칙(app/ 450줄 미만)을 패키지 전체로"""
+    """v007 규칙(app/ 450줄 미만)을 패키지 전체로 · v058 (f85 M1~M3): 400줄 미만"""
     big = [(p.relative_to(PKG).as_posix(), n) for p in PKG.rglob("*.py")
-           if (n := len(p.read_text(encoding="utf-8").splitlines())) >= 450]
+           if (n := len(p.read_text(encoding="utf-8").splitlines())) >= 400]
     assert not big, big
 
 

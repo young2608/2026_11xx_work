@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ascen.yamp.data.Store
 import com.ascen.yamp.domain.VisMath
+import com.ascen.yamp.domain.VisMotion
 import com.ascen.yamp.playback.FloatingLyricsService
 import com.ascen.yamp.playback.Fx
 import com.ascen.yamp.playback.PlayerWidget
@@ -36,6 +37,14 @@ class SettingsController(private val core: AppCore) {
     var visMode by mutableStateOf(VisMath.parseMode(store.visMode)); private set
     /** 스펙트럼 막대 모양 (v027): round / led / mirror / reflex */
     var visBarStyle by mutableStateOf(VisMath.parseBarStyle(store.visBarStyle)); private set
+    /** v042 (f71 · f72): 움직임 강도 · 모드별 세부 모양 · 최대 카드 · 가사 전체 화면 글자 · 앨범아트 장식 */
+    var visMotion by mutableStateOf(VisMotion.parse(store.visMotion)); private set
+    /** v043 (f75): 움직임 속도 (조금 느림 · 보통 · 빠름) */
+    var visSpeed by mutableStateOf(VisMotion.parseSpeed(store.visSpeed)); private set
+    var visSub by mutableStateOf(VisMotion.parseSubStyles(store.visSubStyle)); private set
+    var blockMax by mutableStateOf(store.blockMax); private set
+    var lyricsFullSp by mutableIntStateOf(store.lyricsFullSp); private set
+    var artSpectrum by mutableStateOf(store.artSpectrum); private set
 
     private val _levels = MutableStateFlow(FloatArray(Fx.BANDS))
     /** 스펙트럼 24밴드 0..1 (v026) */
@@ -68,15 +77,34 @@ class SettingsController(private val core: AppCore) {
         if (FloatingLyricsService.running) FloatingLyricsService.restyle(core.app)
     }
     fun setFont(sp: Int) { fontSp = sp; store.fontSp = sp }
-    /** v027: 이미 스펙트럼인데 스펙트럼을 또 고르면 막대 모양 바꾸기 (둥근 → LED → 미러 → 반사) */
+    /** v042 (f72 V1): 모드만 바꿈 — '스펙트럼을 또 누르면 막대 모양' 숨은 동작 · 토스트 없앰 → 형태 줄 칩 */
     fun changeVisMode(m: String) {
         val v = VisMath.parseMode(m)
-        if (v == VisMath.MODE_BARS && visMode == VisMath.MODE_BARS) {
-            visBarStyle = VisMath.nextBarStyle(visBarStyle); store.visBarStyle = visBarStyle
-            core.toast("막대 모양: " + VisMath.barStyleName(visBarStyle))
-        }
         visMode = v; store.visMode = v
     }
+
+    /** 형태 줄 세부 모양 (지금 모드) — 스펙트럼은 vis_bar_style */
+    fun changeVisSub(st: String) {
+        if (visMode == VisMath.MODE_BARS) {
+            visBarStyle = VisMath.parseBarStyle(st); store.visBarStyle = visBarStyle
+            return
+        }
+        val d = LinkedHashMap(visSub)
+        d[visMode] = st
+        visSub = VisMotion.parseSubStyles(VisMotion.formatSubStyles(d))
+        store.visSubStyle = VisMotion.formatSubStyles(visSub)
+    }
+
+    fun changeVisMotion(m: String) { visMotion = VisMotion.parse(m); store.visMotion = visMotion }
+
+    fun changeVisSpeed(s: String) { visSpeed = VisMotion.parseSpeed(s); store.visSpeed = visSpeed }
+
+    /** v042 (f71 B): 카드 최대 (id) / 해제 ("") */
+    fun changeBlockMax(id: String) { blockMax = id; store.blockMax = id }
+
+    fun changeLyricsFullSp(sp: Int) { lyricsFullSp = sp.coerceIn(0, 60); store.lyricsFullSp = lyricsFullSp }
+
+    fun changeArtSpectrum(on: Boolean) { artSpectrum = on; store.artSpectrum = on }
 
     fun attachSpectrum() { Fx.onLevels = { _levels.value = it } }
     fun detachSpectrum() { Fx.onLevels = null; Fx.waveWanted = false; Fx.stopVisualizer() }

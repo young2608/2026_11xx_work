@@ -186,6 +186,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val formatLabel get() = media.formatLabel
     val formatHiRes get() = media.formatHiRes
     val wave get() = media.wave
+    val waveLoud get() = media.waveLoud
     fun setWaveformEnabled(on: Boolean) = media.setWaveformEnabled(on)
 
     // ================================================= 사운드 · 앱 볼륨
@@ -210,6 +211,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val visMode get() = settings.visMode
     val visBarStyle get() = settings.visBarStyle
     fun setVisMode(m: String) = settings.changeVisMode(m)
+    // v042 (f71 · f72): 형태 줄 · 움직임 강도 · 카드 최대 · 가사 전체 화면 · 앨범아트 장식
+    val visMotion get() = settings.visMotion
+    val visSub get() = settings.visSub
+    fun setVisSub(st: String) = settings.changeVisSub(st)
+    fun setVisMotion(m: String) = settings.changeVisMotion(m)
+    val visSpeed get() = settings.visSpeed
+    fun setVisSpeed(s: String) = settings.changeVisSpeed(s)
+    val blockMax get() = settings.blockMax
+    fun setBlockMax(id: String) = settings.changeBlockMax(id)
+    val lyricsFullSp get() = settings.lyricsFullSp
+    fun setLyricsFullSp(sp: Int) = settings.changeLyricsFullSp(sp)
+    val artSpectrum get() = settings.artSpectrum
+    fun setArtSpectrum(on: Boolean) = settings.changeArtSpectrum(on)
     val message get() = core.message
     fun setThemeName(n: String) = settings.setThemeName(n)
     fun setFollowSystemDark(on: Boolean) = settings.changeFollowSystemDark(on)

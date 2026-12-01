@@ -110,14 +110,14 @@ def test_log_name_and_size_rotation(tmp_path):
     assert os.path.basename(h.current_path) == "00__2026__0716.txt"
     for i in range(400):                    # 약 40KB → 여러 번 rotation
         _emit(h, f"line {i:04d} " + "x" * 90)
+    cur = os.path.basename(h.current_path)   # v037 (f65 B1): 마지막 파일 = 지금 쓰는 파일 (Windows 는 빨리 쓰면 수정 시각이 같음)
     h.close()
     names = sorted(os.listdir(tmp_path))
     assert len(names) == 8                  # 최대 8개 유지
     assert all(n.endswith("__2026__0716.txt") for n in names)
     assert all(os.path.getsize(tmp_path / n) <= 4096 for n in names)
     assert {n[:2] for n in names} == {f"{i:02d}" for i in range(8)}
-    last = max(names, key=lambda n: os.path.getmtime(tmp_path / n))
-    assert "line 0399" in (tmp_path / last).read_text(encoding="utf-8")
+    assert "line 0399" in (tmp_path / cur).read_text(encoding="utf-8")
     assert "line 0000" not in "".join((tmp_path / n).read_text(encoding="utf-8") for n in names)  # 오래된 것 삭제
 
 
@@ -148,3 +148,17 @@ def test_logger_setup_writes_file(tmp_path):
     assert len(files) == 1 and C.re.match(r"^00__\d{4}__\d{4}\.txt$", files[0])
     txt = (tmp_path / "log" / files[0]).read_text(encoding="utf-8")
     assert "hello-log" in txt and V.VERSION in txt
+
+
+def test_log_resume_picks_ring_end_when_mtimes_tie(tmp_path):
+    """v037 (f65 B1): 수정 시각이 같은 파일 06 · 07 · 00 → 다시 시작하면 순환의 끝(00) 다음 = 01 (전: 07 로 잘못 봄)"""
+    day = _Day(datetime.date(2026, 7, 16))
+    ns = 1_780_000_000_000_000_000
+    for i in (6, 7, 0):
+        p = tmp_path / f"{i:02d}__2026__0716.txt"
+        p.write_text("x" * 5000, encoding="utf-8")         # 꽉 참 → 다음 번호로
+        os.utime(p, ns=(ns, ns))
+    h = RingFileHandler(tmp_path, max_bytes=4096, max_files=8, today=day)
+    assert os.path.basename(h.current_path) == "01__2026__0716.txt"
+    assert (tmp_path / "00__2026__0716.txt").exists()        # 최신 00 을 지우지 않음
+    h.close()

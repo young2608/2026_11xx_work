@@ -32,6 +32,31 @@ def _no_network(*a, **k):
 urllib.request.urlopen = _no_network
 
 
+# v041 (f70 W1): 2026-11-26 13:31 Windows 빌드에서 test_v035 가 'Windows fatal exception: access violation' 으로 pytest 전체가 죽음
+#   (위젯 목록을 도는 중). 앞 테스트가 닫은 창(deleteLater · 파이썬이 가진 창)이 '언제' 지워지는지가 GC 시점에 달려 있어
+#   다음 테스트 도중에 C++ 객체가 사라질 수 있음 → 테스트마다 끝에서 지울 것을 바로 지움 (테스트 사이 경계를 확정)
+import gc  # noqa: E402
+
+import pytest  # noqa: E402
+
+
+def settle_qt():
+    """미뤄 둔 삭제(DeferredDelete) 처리 + 순환 참조 정리 + 한 번 더 — QApplication 이 없으면 아무것도 안 함"""
+    core = sys.modules.get("PyQt6.QtCore")
+    if core is None or core.QCoreApplication.instance() is None:
+        return
+    app, dd = core.QCoreApplication, core.QEvent.Type.DeferredDelete.value
+    app.sendPostedEvents(None, dd)
+    gc.collect()
+    app.sendPostedEvents(None, dd)
+
+
+@pytest.fixture(autouse=True)
+def _qt_settle_between_tests():
+    yield
+    settle_qt()
+
+
 def write_wav(path, sec=0.3, sr=22050, freq=440.0, amp=0.3):
     n = int(sec * sr)
     frames = b"".join(struct.pack("<h", int(amp * 32767 * math.sin(2 * math.pi * freq * i / sr))) for i in range(n))
@@ -40,6 +65,16 @@ def write_wav(path, sec=0.3, sr=22050, freq=440.0, amp=0.3):
         w.setsampwidth(2)
         w.setframerate(sr)
         w.writeframes(frames)
+
+
+def write_flac_header(path, sec=0.5, sr=96000, bits=24, ch=2):
+    """v040 (f69 R2): soundfile 없이 FLAC 머리(fLaC + STREAMINFO 34바이트)만 씀 → 태그/형식 읽기 테스트용.
+    소리 프레임은 없음 (mutagen 은 STREAMINFO 로 표본율 · 비트 · 길이를 읽음)"""
+    total = int(sec * sr)
+    v = (sr << 44) | ((ch - 1) << 41) | ((bits - 1) << 36) | total     # 20 + 3 + 5 + 36 = 64비트
+    info = struct.pack(">HH", 4096, 4096) + b"\0" * 6 + v.to_bytes(8, "big") + b"\0" * 16
+    with open(path, "wb") as f:
+        f.write(b"fLaC" + bytes([0x80]) + len(info).to_bytes(3, "big") + info)
 
 
 def write_audio(path, sec=1.0, sr=44100, fmt=None, subtype=None):

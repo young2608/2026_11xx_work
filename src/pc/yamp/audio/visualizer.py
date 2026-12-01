@@ -44,23 +44,26 @@ def compute_bands(mono: np.ndarray, sr: int, n_bands: int = N_BANDS) -> list[flo
 
 
 _SAMPLE_BYTES = {"Int16": 2, "Int32": 4, "Float": 4, "UInt8": 1}
+_FMT_NAMES = None                 # QAudioFormat.SampleFormat 값 → 이름 (처음 쓸 때 만듦)
 
 
-def buffer_to_mono(buf, max_frames: int | None = None) -> tuple[np.ndarray, int] | None:
-    """QAudioBuffer → (모노 float32, 표본율). max_frames (v022 N6): 끝 프레임 N 개만 변환 (스펙트럼은 마지막 1024개만 필요 —
-    긴 버퍼 전체를 복사 · 변환하지 않음). None = 전체 (곡 파형)"""
+def buffer_raw(buf, max_frames: int | None = None):
+    """v034 (f62 W1): QAudioBuffer → (형식 키 (표본 형식 이름, 채널, 표본율), 바이트 — 온전한 프레임만) 또는 None.
+    max_frames: 끝 프레임 N 개만 (스펙트럼). 변환(raw_to_mono)과 나눠 곡 파형은 여러 버퍼를 모아 한 번에 변환"""
     fmt = buf.format()
     n = buf.byteCount()
     if n <= 0:
         return None
-    from PyQt6.QtMultimedia import QAudioFormat     # f38: 여기서만 — 계산 함수(compute_bands 등)는 QtMultimedia 없이도 import
-    sf = fmt.sampleFormat()
-    F = QAudioFormat.SampleFormat
-    ch = max(1, fmt.channelCount())
-    names = {F.Int16: "Int16", F.Int32: "Int32", F.Float: "Float", F.UInt8: "UInt8"}
-    if sf not in names:
+    global _FMT_NAMES
+    if _FMT_NAMES is None:                          # v034 (f62 W1): 표 한 번만 (전: 버퍼마다 enum 4개 dict 새로 — 파형 디코드 9천 번)
+        from PyQt6.QtMultimedia import QAudioFormat     # f38: 여기서만 — 계산 함수(compute_bands 등)는 QtMultimedia 없이도 import
+        F = QAudioFormat.SampleFormat
+        _FMT_NAMES = {F.Int16.value: "Int16", F.Int32.value: "Int32", F.Float.value: "Float", F.UInt8.value: "UInt8"}
+    name = _FMT_NAMES.get(fmt.sampleFormat().value)
+    if name is None:
         return None
-    frame = _SAMPLE_BYTES[names[sf]] * ch
+    ch = max(1, fmt.channelCount())
+    frame = _SAMPLE_BYTES[name] * ch
     start = 0
     if max_frames and n > max_frames * frame:
         start = (n // frame - max_frames) * frame          # 프레임 경계에서 자름
@@ -70,17 +73,32 @@ def buffer_to_mono(buf, max_frames: int | None = None) -> tuple[np.ndarray, int]
         raw = memoryview(ptr)[start:].tobytes() if start else bytes(ptr)
     except Exception:
         raw = ptr.asstring(n)[start:]
-    if sf == F.Int16:
+    return (name, ch, fmt.sampleRate() or 44100), raw
+
+
+def raw_to_mono(raw: bytes, name: str, ch: int) -> np.ndarray:
+    """바이트 → 모노 float32 (-1..1). 여러 채널은 프레임마다 평균 (전 buffer_to_mono 와 같은 식)"""
+    if name == "Int16":
         a = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-    elif sf == F.Int32:
+    elif name == "Int32":
         a = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
-    elif sf == F.Float:
+    elif name == "Float":
         a = np.frombuffer(raw, dtype=np.float32)
     else:
         a = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128) / 128.0
     if ch > 1:
         a = a[: a.size // ch * ch].reshape(-1, ch).mean(axis=1)
-    return a, fmt.sampleRate() or 44100
+    return a
+
+
+def buffer_to_mono(buf, max_frames: int | None = None) -> tuple[np.ndarray, int] | None:
+    """QAudioBuffer → (모노 float32, 표본율). max_frames (v022 N6): 끝 프레임 N 개만 변환 (스펙트럼은 마지막 1024개만 필요 —
+    긴 버퍼 전체를 복사 · 변환하지 않음). None = 전체 (곡 파형)"""
+    r = buffer_raw(buf, max_frames)
+    if r is None:
+        return None
+    (name, ch, sr), raw = r
+    return raw_to_mono(raw, name, ch), sr
 
 
 WAVE_N = 256

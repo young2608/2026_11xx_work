@@ -11,7 +11,7 @@
 """
 import logging
 
-from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
+from PyQt6.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
 
 log = logging.getLogger("yamp.bg")
 
@@ -37,3 +37,11 @@ class BgTask(QRunnable):
             self.emitter.done.emit(r)
         except RuntimeError:                      # 종료 중 (받는 쪽이 이미 삭제됨)
             pass
+
+
+def serial_pool(parent=None) -> QThreadPool:
+    """v036 (f64 R3): 작업을 한 번에 하나씩 차례로 도는 작업 줄 (스레드 1개) — 전에는 6곳에서 같은 두 줄을 따로 씀
+    (태그 · 일반 작업 · 라이브러리 스캔 · 표지 · 앨범 표지 · 시세)"""
+    pool = QThreadPool(parent)
+    pool.setMaxThreadCount(1)
+    return pool

@@ -1,5 +1,6 @@
 package com.ascen.yamp.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -48,6 +50,8 @@ import androidx.media3.common.Player
 import com.ascen.yamp.app.AppViewModel
 import com.ascen.yamp.data.fmtTime
 import com.ascen.yamp.lyrics.LyricTiers
+import com.ascen.yamp.domain.VisMath
+import com.ascen.yamp.playback.Fx
 import com.ascen.yamp.playback.SleepTimer
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -58,7 +62,7 @@ import kotlin.math.roundToInt
  *   카드는 모두 접기/펼치기 (상태 기억)
  */
 @Composable
-fun PlayScreen(vm: AppViewModel, onOpenLyrics: () -> Unit) {
+fun PlayScreen(vm: AppViewModel, onOpenLyrics: () -> Unit, onSpectrum: (Boolean) -> Unit = {}) {
     val s = LocalSkin.current
     var showSpeed by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
@@ -74,26 +78,35 @@ fun PlayScreen(vm: AppViewModel, onOpenLyrics: () -> Unit) {
         }
     }
     val t = vm.currentTrack
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ArtCard(vm)
-        WaveCard(vm, sleepMin)
-        VisCard(vm)             // vr0.1.0.014 (f26 D8) → v026 (f51): 비주얼라이저 (스펙트럼 · 웨이브 · 레벨)
-        LyricCard(vm, onOpenLyrics)
-        // 재생 버튼 줄 — 접지 않음 (큰 재생 버튼은 항상 누를 수 있게)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            // vr0.1.0.009: 글자 없는 아이콘 버튼 — 길게 누르기 / 마우스 올리기 = 설명 팝업 (Tips)
-            IconAction(YIcons.shuffle, "shuffle", vm::toggleShuffle, framed = true, size = 46.dp, iconSize = 20.dp,
-                active = vm.shuffle, tint = if (vm.shuffle) s.accentText else s.dim, state = if (vm.shuffle) "켬" else "끔", toggle = vm.shuffle)
-            IconAction(YIcons.prev, "prev", vm::prev, framed = true, size = 46.dp, iconSize = 20.dp)
-            BigPlayButton(vm.isPlaying, vm::toggle)
-            IconAction(YIcons.next, "next", vm::next, framed = true, size = 46.dp, iconSize = 20.dp)
-            val rep = vm.repeatMode != Player.REPEAT_MODE_OFF
-            IconAction(
-                when (vm.repeatMode) { Player.REPEAT_MODE_ONE -> YIcons.repeatOne; Player.REPEAT_MODE_ALL -> YIcons.repeat; else -> YIcons.repeatOff },
-                when (vm.repeatMode) { Player.REPEAT_MODE_ONE -> "repeat_one"; Player.REPEAT_MODE_ALL -> "repeat_all"; else -> "repeat_off" },
-                vm::cycleRepeat, framed = true, size = 46.dp, iconSize = 20.dp, active = rep, tint = if (rep) s.accentText else s.dim)
+    // v042 (f71 B): 카드 최대 — 그 카드만 남는 높이 전체 + 재생 버튼 줄 (뒤로가기 = 돌아가기)
+    val maxId = vm.blockMax.takeIf { it.startsWith("play_") && it != "play_knobs" }.orEmpty()
+    BackHandler(enabled = maxId.isNotEmpty()) { vm.setBlockMax("") }
+    val ctl = CardSizeCtl(maxId) { vm.setBlockMax(it) }
+    if (maxId.isNotEmpty()) {
+        CompositionLocalProvider(LocalCardSize provides ctl) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val m = Modifier.weight(1f).fillMaxWidth()
+                when (maxId) {
+                    "play_art" -> ArtCard(vm, m)
+                    "play_wave" -> WaveCard(vm, sleepMin, m)
+                    "play_vis" -> VisCard(vm, onSpectrum, m)
+                    else -> LyricCard(vm, onOpenLyrics, m)
+                }
+                PlayButtonsRow(vm)
+                Spacer(Modifier.height(4.dp))
+            }
         }
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CompositionLocalProvider(LocalCardSize provides ctl) {
+            ArtCard(vm)
+            WaveCard(vm, sleepMin)
+            VisCard(vm, onSpectrum)     // vr0.1.0.014 (f26 D8) → v026 (f51) → v042 (f72): 형태 줄 · 움직임 강화
+            LyricCard(vm, onOpenLyrics)
+        }
+        // 재생 버튼 줄 — 접지 않음 (큰 재생 버튼은 항상 누를 수 있게)
+        PlayButtonsRow(vm)
         CollapsibleCard("play_knobs", "볼륨 · 속도 · 더보기", contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                 Knob(vm.userVolume, { vm.setUserVolume(it) }, 0f..1f, 1f, s.hue(5), "볼륨",
@@ -125,21 +138,44 @@ fun PlayScreen(vm: AppViewModel, onOpenLyrics: () -> Unit) {
     ))
 }
 
+/** 재생 버튼 줄 (셔플 · 이전 · 재생 · 다음 · 반복) — 카드 최대일 때도 아래에 보임 */
+@Composable
+private fun PlayButtonsRow(vm: AppViewModel) {
+    val s = LocalSkin.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        // vr0.1.0.009: 글자 없는 아이콘 버튼 — 길게 누르기 / 마우스 올리기 = 설명 팝업 (Tips)
+        IconAction(YIcons.shuffle, "shuffle", vm::toggleShuffle, framed = true, size = 46.dp, iconSize = 20.dp,
+            active = vm.shuffle, tint = if (vm.shuffle) s.accentText else s.dim, state = if (vm.shuffle) "켬" else "끔", toggle = vm.shuffle)
+        IconAction(YIcons.prev, "prev", vm::prev, framed = true, size = 46.dp, iconSize = 20.dp)
+        BigPlayButton(vm.isPlaying, vm::toggle)
+        IconAction(YIcons.next, "next", vm::next, framed = true, size = 46.dp, iconSize = 20.dp)
+        val rep = vm.repeatMode != Player.REPEAT_MODE_OFF
+        IconAction(
+            when (vm.repeatMode) { Player.REPEAT_MODE_ONE -> YIcons.repeatOne; Player.REPEAT_MODE_ALL -> YIcons.repeat; else -> YIcons.repeatOff },
+            when (vm.repeatMode) { Player.REPEAT_MODE_ONE -> "repeat_one"; Player.REPEAT_MODE_ALL -> "repeat_all"; else -> "repeat_off" },
+            vm::cycleRepeat, framed = true, size = 46.dp, iconSize = 20.dp, active = rep, tint = if (rep) s.accentText else s.dim)
+    }
+}
+
 // ------------------------------------------------------------ 아트 · 스펙트럼
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ArtCard(vm: AppViewModel) {
+private fun ArtCard(vm: AppViewModel, modifier: Modifier = Modifier) {
     val s = LocalSkin.current
     val t = vm.currentTrack
     var remaining by rememberSaveable { mutableStateOf(false) }
-    val spectrumOn = vm.spectrumOn
-    CollapsibleCard("play_art", "앨범아트 · 스펙트럼", contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 10.dp),
+    // v042 (f72 V3): 이 카드의 스펙트럼은 '장식' — 비주얼라이저 형태 설정과 무관 (둥근 막대 고정), 켬/끔 = 제목 줄 길게 누르기
+    val spectrumOn = vm.spectrumOn && vm.artSpectrum
+    val maxed = LocalCardMaxed.current
+    CollapsibleCard("play_art", "앨범아트", modifier = modifier, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 10.dp),
+        extraMenu = listOf((if (vm.artSpectrum) "스펙트럼 장식 끄기" else "스펙트럼 장식 켜기") to { vm.setArtSpectrum(!vm.artSpectrum) }),
         peek = {
             Text(t?.display ?: "재생할 곡이 없습니다", color = s.text, fontSize = 14.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }) {
         // 아트 바탕: 연한 채움 → 면 (써니 = 연노랑 → 크림, 어두운 테마 = fill1Soft → bg). 글자는 text (대비 검사 text|fill1_soft)
-        Box(Modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(16.dp))
+        Box(Modifier.fillMaxWidth().let { if (maxed) it.weight(1f) else it.height(196.dp) }.clip(RoundedCornerShape(16.dp))
             .background(Brush.radialGradient(listOf(s.fill1Soft, if (s.dark) s.bg else s.surface2))),
         ) {
             vm.cover?.let { bm ->
@@ -147,7 +183,7 @@ private fun ArtCard(vm: AppViewModel) {
                 Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.45f)
             }
             VmSpectrum(vm, spectrumOn, Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 10.dp, vertical = 8.dp))
-            if (!spectrumOn) Text("스펙트럼: 설정 → 화면 → 스펙트럼 켜기 (마이크 권한)", color = s.text.copy(alpha = 0.45f), fontSize = 10.sp,
+            if (!vm.spectrumOn) Text("스펙트럼: 설정 → 화면 → 스펙트럼 켜기 (마이크 권한)", color = s.text.copy(alpha = 0.45f), fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 120.dp, bottom = 12.dp)) {
                 Text(t?.title ?: "yMp3Player", color = s.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1,
@@ -166,9 +202,10 @@ private fun ArtCard(vm: AppViewModel) {
 
 // ------------------------------------------------------------ 파형 시크바
 @Composable
-private fun WaveCard(vm: AppViewModel, sleepMin: Long) {
+private fun WaveCard(vm: AppViewModel, sleepMin: Long, modifier: Modifier = Modifier) {
     val s = LocalSkin.current
-    CollapsibleCard("play_wave", "파형 시크바", contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp),
+    val maxed = LocalCardMaxed.current
+    CollapsibleCard("play_wave", "파형 시크바", modifier = modifier, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp),
         peek = {
             Row(Modifier.fillMaxWidth()) {
                 PosText(vm, s.dim, 11.sp)
@@ -176,8 +213,11 @@ private fun WaveCard(vm: AppViewModel, sleepMin: Long) {
                 Text(fmtTime(vm.durationMs), color = s.dim, fontSize = 11.sp)
             }
         }) {
+        // v042 (f71 M2): 평균 층 + 대비 + 재생 위치 맥동 (지금 소리 = 스펙트럼 켬이면 실제, 끔이면 파일 값)
         WaveSeekBar(vm.wave, { vm.positionMs }, vm.durationMs, if (vm.abA >= 0) vm.abA else -1L, if (vm.abActive) vm.abB else -1L,
-            { vm.seek(it) }, Modifier.fillMaxWidth().height(40.dp))
+            { vm.seek(it) }, Modifier.fillMaxWidth().let { if (maxed) it.weight(1f) else it.height(40.dp) },
+            loud = vm.waveLoud, motion = vm.visMotion, speed = vm.visSpeed,
+            live = { if (vm.spectrumOn && Fx.running) Fx.wavePeak else VisMath.peakAt(vm.waveLoud ?: vm.wave, vm.durationMs, vm.positionMs) })
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PosText(vm, s.dim, 11.sp)
             Spacer(Modifier.weight(1f))
@@ -206,8 +246,9 @@ private fun WaveCard(vm: AppViewModel, sleepMin: Long) {
 
 // ------------------------------------------------------------ 3줄 가사
 @Composable
-private fun LyricCard(vm: AppViewModel, onOpen: () -> Unit) {
+private fun LyricCard(vm: AppViewModel, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalSkin.current
+    val maxed = LocalCardMaxed.current
     val ly = vm.lyrics
     val i = vm.lyricIndex
     fun line(k: Int): String = ly?.blocks?.getOrNull(k)?.lines?.firstOrNull().orEmpty()
@@ -223,10 +264,11 @@ private fun LyricCard(vm: AppViewModel, onOpen: () -> Unit) {
         }
         else -> { cur = "♪"; sub = "" }
     }
-    CollapsibleCard("play_lyrics", "가사", peek = {
+    CollapsibleCard("play_lyrics", "가사", modifier = modifier, peek = {
         Text(cur, color = s.accentText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }) {
+        if (maxed) { LyricsFull(vm, Modifier.fillMaxWidth().weight(1f)); return@CollapsibleCard }
         Column(Modifier.fillMaxWidth().clickable(onClick = onOpen), horizontalAlignment = Alignment.CenterHorizontally) {
             val synced = ly != null && ly.synced
             Text(if (synced) line(i - 1).ifEmpty { " " } else " ", color = s.dim.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1,

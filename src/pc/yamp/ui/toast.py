@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QLabel
 
 SHOW_MS = 2500
-BOTTOM_GAP = 100          # 아래 재생 막대 위
+BOTTOM_GAP = 100          # 아래 재생 막대 위 (재생 막대를 못 찾을 때 · 10pt 기준 px)
 
 
 class Toast(QLabel):
@@ -23,7 +23,18 @@ class Toast(QLabel):
         self.adjustSize()
         w, h = self.width(), self.height()
         hw, hh = self.host.width(), self.host.height()
-        self.move(max(8, (hw - w) // 2), max(8, hh - h - BOTTOM_GAP))
+        self.move(max(8, (hw - w) // 2), max(8, self._bottom(hh) - h))
         self.raise_()
         self.show()
         self._t.start(ms)
+
+    def _bottom(self, hh: int) -> int:
+        """v035 (f63 F3): 알림 아래 끝 = 재생 막대 바로 위. 전: 창 아래에서 100px 고정 → 큰 글자(막대가 높아짐)에서
+        재생 버튼을 가림. 막대가 없으면(클래식 배치) 전처럼 아래에서 100px × 글자 배율"""
+        from PyQt6.QtCore import QPoint
+        from PyQt6.QtWidgets import QWidget
+        from . import metrics
+        bar = self.host.findChild(QWidget, "playerBar")
+        if bar is not None and bar.isVisible():
+            return bar.mapTo(self.host, QPoint(0, 0)).y() - metrics.dp(10)
+        return hh - metrics.dp(BOTTOM_GAP)

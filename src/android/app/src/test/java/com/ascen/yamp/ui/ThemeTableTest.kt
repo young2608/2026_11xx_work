@@ -55,7 +55,9 @@ class ThemeTableTest {
         }
         assertEquals(expected, actual)
         assertEquals(listOf("sunny", "clean_blue", "mint", "cherry", "night_sunny", "neon", "dark", "classic") +
-            (1..5).map { "light$it" } + (1..5).map { "dark$it" }, ThemeTable.THEMES.map { it.name })
+            (1..5).map { "light$it" } + (1..5).map { "dark$it" } +
+            listOf("light_orange", "light_blue", "light_green", "dark_black", "dark_gray", "dark_navy").flatMap { k -> (1..5).map { "$k$it" } },
+            ThemeTable.THEMES.map { it.name })                                  // v037: + 테마 가족 30
     }
 
     @Test fun everyThemeHasAllTokensAndBands() {
@@ -147,5 +149,23 @@ class ThemeTableTest {
         val theme = find("src/main/java/com/ascen/yamp/ui/Theme.kt").readText()
         assertFalse(theme.contains("object Neon"))
         assertNull(Regex("""Color\(\s*0x""").find(theme))
+    }
+
+    // ------------------------------------------------------------ v037 (f65) 테마 가족
+    @Test fun familyNightPairsAndPickerGroups() {
+        assertEquals(48, ThemeTable.THEMES.size)
+        assertEquals("dark_black2", ThemeTable.effective("light_orange2", true, true))
+        assertEquals("dark_navy4", ThemeTable.effective("light_blue4", true, true))
+        assertEquals("dark_gray5", ThemeTable.effective("light_green5", true, true))
+        assertEquals("dark_navy3", ThemeTable.effective("dark_navy3", true, true))
+        assertEquals("light_orange1", ThemeTable.effective("light_orange1", true, false))
+        assertEquals("dark_gray3", ThemeTable.of("dark_gray3").name)
+        ThemeFamilies.FAMILIES.forEach { (k, label, dark) ->
+            (1..5).forEach { n ->
+                val t = ThemeTable.of("$k$n")
+                assertEquals(label + "+".repeat(n - 1), t.label)
+                assertEquals(dark, t.dark)
+            }
+        }
     }
 }

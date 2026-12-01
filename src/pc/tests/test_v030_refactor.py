@@ -17,7 +17,7 @@ SRC = PC.parent
 AND = SRC / "android/app/src/main/java/com/ascen/yamp"
 IOS = SRC / "ios"
 
-MAX_FUNC_LINES = 80
+MAX_FUNC_LINES = 45                                 # v036 (f64 R6): 80 → 60 · v058 (f85 R1): 60 → 45 (넘던 함수 11개를 단계별로)
 FUNC_ALLOW = {("ui/icon_paths.py", "path")}         # 아이콘 모양 표 (데이터) — 나누면 오히려 찾기 어려움
 
 
@@ -31,7 +31,7 @@ def app(tmp_path_factory):
 
 # ================================================================ PC 구조
 def test_functions_stay_short():
-    """함수 하나 80줄 미만 (v030 규칙 — 모듈 450줄 규칙(v019)과 함께)"""
+    """함수 하나 45줄 이하 (v030 80 → v036 60 → v058 45줄 — 모듈 400줄 규칙(v019)과 함께)"""
     big = []
     for p in PKG.rglob("*.py"):
         rel = p.relative_to(PKG).as_posix()

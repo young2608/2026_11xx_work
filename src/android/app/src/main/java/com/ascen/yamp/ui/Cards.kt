@@ -7,7 +7,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +24,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,6 +52,24 @@ import com.ascen.yamp.data.Store
 /** 카드 접기/펼치기 상태 저장소 (SharedPreferences "fold_<id>") — MainScreen 이 vm.store 를 넣음 */
 val LocalFoldStore = staticCompositionLocalOf<Store?> { null }
 
+/**
+ * v042 (f71 B): 카드 크기 3단계 — 최소(제목 줄만 = 접기) · 중간(기본) · 최대(그 카드만 화면 가득, 같은 화면의 다른 카드 숨김)
+ *   maxId = 지금 최대인 카드 id (빈 값 = 없음) · set = 바꾸기 (저장은 부르는 쪽). 이 값을 준 화면(재생 화면)에서만 ⤢ 버튼이 보임
+ *   같은 화면 = id 앞부분('play_')이 같은 카드
+ */
+class CardSizeCtl(val maxId: String, val set: (String) -> Unit)
+
+val LocalCardSize = staticCompositionLocalOf<CardSizeCtl?> { null }
+
+/** 지금 이 카드가 최대인지 — 카드 안 내용이 더 크게 그릴 때 읽음 */
+val LocalCardMaxed = staticCompositionLocalOf { false }
+
+/** 같은 화면의 다른 카드가 최대면 이 카드는 숨김 */
+fun cardHidden(id: String, maxId: String): Boolean =
+    maxId.isNotEmpty() && maxId != id && maxId.substringBefore('_') == id.substringBefore('_')
+
+val SIZE_NAMES = listOf("min" to "최소 (제목만)", "mid" to "중간 (기본)", "max" to "최대 (화면 가득)")
+
 val CardShape = RoundedCornerShape(22.dp)
 
 /** 네온 카드 바탕: 둥근 22dp + 1dp 테두리 */
@@ -60,6 +84,7 @@ fun Modifier.neonCard(s: Skin): Modifier = this
  *   머리줄(제목 · 오른쪽 동작 · 꺾쇠) 을 누르면 몸통이 접히고/펼쳐짐. 상태는 id 별로 기억 (앱을 다시 열어도 유지).
  *   peek: 접혔을 때 머리줄 아래에 보일 짧은 내용 (예: 재생 버튼) — 없으면 머리줄만
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CollapsibleCard(
     id: String,
@@ -69,18 +94,30 @@ fun CollapsibleCard(
     contentPadding: PaddingValues = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
     actions: @Composable RowScope.() -> Unit = {},
     peek: (@Composable ColumnScope.() -> Unit)? = null,
+    extraMenu: List<Pair<String, () -> Unit>> = emptyList(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val s = LocalSkin.current
     val fold = LocalFoldStore.current
+    val size = LocalCardSize.current
     var expanded by rememberSaveable(id) { mutableStateOf(fold?.folded(id) != true) }
+    if (size != null && cardHidden(id, size.maxId)) return
+    val maxed = size != null && size.maxId == id
+    var menu by remember { mutableStateOf(false) }
+    fun setSize(m: String) {
+        when (m) {
+            "max" -> { expanded = true; fold?.setFolded(id, false); size?.set(id) }
+            "min" -> { if (maxed) size?.set(""); expanded = false; fold?.setFolded(id, true) }
+            else -> { if (maxed) size?.set(""); expanded = true; fold?.setFolded(id, false) }
+        }
+    }
     Column(modifier.neonCard(s)) {
         Row(
             Modifier.fillMaxWidth()
-                .clickable {
-                    expanded = !expanded
-                    fold?.setFolded(id, !expanded)
-                }
+                .combinedClickable(
+                    onClick = { setSize(if (expanded && !maxed) "min" else "mid") },
+                    onLongClick = { if (size != null || extraMenu.isNotEmpty()) menu = true },
+                )
                 .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -90,11 +127,29 @@ fun CollapsibleCard(
                     overflow = TextOverflow.Ellipsis)
             }
             actions()
-            Icon(if (expanded) YIcons.chevronUp else YIcons.chevronDown, if (expanded) "접기" else "펼치기",
-                tint = s.dim, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+            if (size != null) IconAction(if (maxed) YIcons.restore else YIcons.maximize, if (maxed) "card_restore" else "card_max",
+                { setSize(if (maxed) "mid" else "max") }, size = 30.dp, iconSize = 16.dp, active = maxed,
+                tint = if (maxed) s.accentText else s.dim)
+            Box {
+                Icon(if (expanded) YIcons.chevronUp else YIcons.chevronDown, if (expanded) "접기" else "펼치기",
+                    tint = s.dim, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    val cur = if (maxed) "max" else if (expanded) "mid" else "min"
+                    if (size != null) for ((m, name) in SIZE_NAMES) DropdownMenuItem(
+                        text = { Text((if (m == cur) "✓ " else "    ") + name, color = s.text) },
+                        onClick = { menu = false; setSize(m) })
+                    for ((name, fn) in extraMenu) DropdownMenuItem(text = { Text(name, color = s.text) },
+                        onClick = { menu = false; fn() })
+                }
+            }
         }
         if (!expanded && peek != null) Column(Modifier.padding(contentPadding)) { peek() }
-        AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        if (maxed) {
+            // 최대: 남는 높이 전체 (부르는 쪽이 이 카드에 weight(1f) 를 줌) · 내용은 LocalCardMaxed 로 크게 그림
+            CompositionLocalProvider(LocalCardMaxed provides true) {
+                Column(Modifier.fillMaxWidth().weight(1f).padding(contentPadding)) { content() }
+            }
+        } else AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.fillMaxWidth().padding(contentPadding)) { content() }
         }
     }

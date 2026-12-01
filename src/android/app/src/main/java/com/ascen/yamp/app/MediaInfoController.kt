@@ -29,6 +29,8 @@ class MediaInfoController(private val core: AppCore, private val playback: Playb
     var formatLabel by mutableStateOf(""); private set
     var formatHiRes by mutableStateOf(false); private set
     var wave by mutableStateOf<FloatArray?>(null); private set
+    /** v042 (f71 M2): 칸 평균 소리 크기 (진한 층 · 비주얼라이저 파일 기준) — 캐시 v2 [피크 n][평균 n] 의 뒤 반 */
+    var waveLoud by mutableStateOf<FloatArray?>(null); private set
 
     private var coverJob: Job? = null
     private var waveJob: Job? = null
@@ -45,7 +47,7 @@ class MediaInfoController(private val core: AppCore, private val playback: Playb
 
     fun clear() {
         coverJob?.cancel(); waveJob?.cancel()
-        cover = null; wave = null; formatLabel = ""; formatHiRes = false
+        cover = null; wave = null; waveLoud = null; formatLabel = ""; formatHiRes = false
     }
 
     private fun loadCover(t: Track) {
@@ -64,6 +66,7 @@ class MediaInfoController(private val core: AppCore, private val playback: Playb
         formatLabel = ""
         formatHiRes = false
         wave = null
+        waveLoud = null
         waveJob?.cancel()
         waveJob = core.scope.launch {
             val fi = formatCache[t.mediaUri] ?: core.io("format", "형식 읽기 실패", null) { Waveform.probe(ctx, t.mediaUri) }
@@ -86,13 +89,23 @@ class MediaInfoController(private val core: AppCore, private val playback: Playb
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 YLog.w("wave", "파형 실패", e); null
             }
-            if (isCurrent(t)) wave = w
+            if (isCurrent(t)) applyWave(w)
+        }
+    }
+
+    /** 캐시 v2 [피크 n][평균 n] → wave · waveLoud (예전 n 칸이면 평균 없음) */
+    private fun applyWave(w: FloatArray?) {          // (setWave 는 wave 속성 setter 와 JVM 이름이 겹침)
+        if (w != null && w.size == Waveform.BUCKETS * 2) {
+            wave = w.copyOfRange(0, Waveform.BUCKETS)
+            waveLoud = w.copyOfRange(Waveform.BUCKETS, w.size)
+        } else {
+            wave = w; waveLoud = null
         }
     }
 
     fun setWaveformEnabled(on: Boolean) {
         core.store.waveform = on
-        if (on) playback.currentTrack?.let { loadFormatAndWave(it) } else { waveJob?.cancel(); wave = null }
+        if (on) playback.currentTrack?.let { loadFormatAndWave(it) } else { waveJob?.cancel(); wave = null; waveLoud = null }
     }
 
     companion object {

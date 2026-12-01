@@ -30,6 +30,7 @@ class FolderView(QWidget):
     addFolderRequested = pyqtSignal()
 
     def __init__(self, ctrl, parent=None):
+        """v036 (f64 R1): 61줄 → 동작 줄 · 폴더 트리 | 곡 목록 (만드는 순서 같음)"""
         super().__init__(parent)
         self.ctrl = ctrl
         self.cfg = ctrl.cfg
@@ -38,8 +39,16 @@ class FolderView(QWidget):
         v = QVBoxLayout(self)
         metrics.margins(v, 2, 2, 2, 2)
         metrics.spacing(v, 6)
+        v.addLayout(self._build_bar())
+        v.addWidget(self._build_split(), 1)
+        self.watch = QFileSystemWatcher(self)
+        self._reload_timer = QTimer(self, singleShot=True, interval=800, timeout=self._on_fs_changed)
+        self.watch.directoryChanged.connect(lambda _p: self._reload_timer.start())
+        ctrl.libraryChanged.connect(self.reload)
+        self.reload()
 
-        # 동작 줄
+    def _build_bar(self):
+        """동작 줄: 재생 · 셔플 · 하위 폴더 포함 · 정렬 · 고정 · 폴더 추가 · 새로고침"""
         bar = QHBoxLayout()
         metrics.spacing(bar, 4)
         self.b_play = IconButton("play", "folder_play", self.play)
@@ -60,18 +69,19 @@ class FolderView(QWidget):
         for w in (self.b_play, self.b_shuf, self.sub, self.sort, self.b_pin, self.b_add, self.b_ref):
             bar.addWidget(w)
         bar.addStretch(1)
-        v.addLayout(bar)
+        return bar
 
+    def _build_split(self):
+        """위 = 폴더 트리 · 아래 = 이 폴더의 곡 (요약 + 목록)"""
         split = QSplitter(Qt.Orientation.Vertical)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["폴더", "곡"])
-        self.tree.setColumnWidth(0, 260)
+        self.tree.setColumnWidth(0, metrics.dp(260))       # v035 (f63 F7): 글자 배율 (16pt 에서 '(폴더 없음) — …' 잘림)
         self.tree.itemExpanded.connect(self._on_expand)
         self.tree.currentItemChanged.connect(lambda cur, _p: self.select(cur.data(0, ROLE_PATH) if cur else ""))
         self.tree.itemDoubleClicked.connect(lambda it, _c: self.play())
         self.sec_tree = Section("폴더", "folder.tree", self.cfg, self.tree)
         split.addWidget(self.sec_tree)
-
         tb = QWidget()
         tv = QVBoxLayout(tb)
         tv.setContentsMargins(0, 0, 0, 0)
@@ -83,13 +93,7 @@ class FolderView(QWidget):
         tv.addWidget(self.files, 1)
         self.sec_files = Section("이 폴더의 곡", "folder.files", self.cfg, tb)
         split.addWidget(self.sec_files)
-        v.addWidget(split, 1)
-
-        self.watch = QFileSystemWatcher(self)
-        self._reload_timer = QTimer(self, singleShot=True, interval=800, timeout=self._on_fs_changed)
-        self.watch.directoryChanged.connect(lambda _p: self._reload_timer.start())
-        ctrl.libraryChanged.connect(self.reload)
-        self.reload()
+        return split
 
     # ---- 트리
     def roots(self) -> list[tuple[str, str]]:

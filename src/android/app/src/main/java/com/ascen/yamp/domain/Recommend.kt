@@ -208,11 +208,16 @@ object Recommend {
         val label = m?.first ?: name
         val genres = m?.second ?: emptyList()
         val tagged = tracks.filter { name in it.tags || label in it.tags }
-        val pool0 = if (tagged.isNotEmpty()) tagged else tracks.filter { t -> genres.any { g -> g in norm(t.genre) } }
+        // v059 (f86 A2): 장르 글자마다 한 번만 판정 (전: 곡마다 장르 수만큼 norm) · 가수 찾기 표는 고른 곡만 — 결과 같음 (PC 와 같은 정리)
+        val hit = HashMap<String, Boolean>()
+        val pool0 = if (tagged.isNotEmpty()) tagged else tracks.filter { t ->
+            hit.getOrPut(t.genre) { val g = norm(t.genre); genres.any { x -> x in g } }
+        }
         val pool = pool0.sortedWith(byDescThenKey { score(it) }).toMutableList()
         if (rng != null) pool.shuffle(rng)
-        val by = tracks.associateBy { it.key }
-        return diversify(pool.take(n).map { it.key }, { by[it]?.artist.orEmpty() })
+        val picked = pool.take(n)
+        val by = picked.associateBy { it.key }
+        return diversify(picked.map { it.key }, { by[it]?.artist.orEmpty() })
     }
 
     /** 추천 홈 카드 목록 — 비어 있는 카드는 뺌 */

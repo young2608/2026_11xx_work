@@ -171,7 +171,10 @@ def test_shipped_config_has_all_keys():
 
 def test_build_sh_durations():
     build_sh = next(d / "build.sh" for d in (ROOT, *ROOT.parents) if (d / "build.sh").exists())   # v021: src/ 위 00__build
-    assert "--durations=10" in build_sh.read_text(encoding="utf-8")
+    # v044 (f76 R3): pytest 옵션은 tools/run_tests.py 로 옮김 (파일마다 실행) — 느린 테스트 표시는 그대로 유지
+    text = build_sh.read_text(encoding="utf-8")
+    assert "tools/run_tests.py" in text
+    assert "--durations=" in (ROOT / "pc" / "tools" / "run_tests.py").read_text(encoding="utf-8")
 
 
 def test_simple_layout_no_hidden_placeholder(app, tmp_path):

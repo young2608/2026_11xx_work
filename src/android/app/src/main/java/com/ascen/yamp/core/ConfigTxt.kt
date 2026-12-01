@@ -85,7 +85,10 @@ class ConfigTxt(val file: File, private val writer: java.util.concurrent.Executo
             "ticker_interval_s" to (5 to 3600))
         private val CHOICES = mapOf("log_level" to setOf("DEBUG", "INFO", "WARNING", "ERROR"),
             "theme" to setOf("sunny", "clean_blue", "mint", "cherry", "night_sunny", "neon", "dark", "classic", "light",
-                "light1", "light2", "light3", "light4", "light5", "dark1", "dark2", "dark3", "dark4", "dark5"), "replaygain" to setOf("off", "track", "album"))
+                "light1", "light2", "light3", "light4", "light5", "dark1", "dark2", "dark3", "dark4", "dark5") +
+                listOf("light_orange", "light_blue", "light_green", "dark_black", "dark_gray", "dark_navy")
+                    .flatMap { k -> (1..5).map { "$k$it" } },   // v037 (f65) 테마 가족
+            "replaygain" to setOf("off", "track", "album"))
 
         val DEFAULT_TEXT = """
             |# =====================================================================
@@ -106,8 +109,9 @@ class ConfigTxt(val file: File, private val writer: java.util.concurrent.Executo
             |[view]
             |# sunny (기본: 흰색·노랑·주황) / clean_blue / mint / cherry / night_sunny / neon (이전 기본) / dark / classic
             |#   단계 (vr0.1.0.024): light1~light5 = 라이트 … 라이트++++ (+ 마다 덜 눈부시게) / dark1~dark5 = 다크 … 다크++++ (dark5 = OLED 검정)
+            |#   테마 가족 (vr0.1.0.037): light_orange1~5 / light_blue1~5 / light_green1~5 / dark_black1~5 / dark_gray1~5 / dark_navy1~5
             |theme            = sunny
-            |# 기기 어두운 모드 따라가기 (1 = 어두운 모드일 때 sunny → night_sunny, lightN → darkN, 밝은 테마 → dark)
+            |# 기기 어두운 모드 따라가기 (1 = 어두운 모드일 때 sunny → night_sunny, lightN → darkN, light_orange/blue/greenN → dark_black/navy/grayN, 밝은 테마 → dark)
             |follow_system_dark = 0
             |lyrics_font_sp   = 17
             |# 스펙트럼 (마이크 권한 필요)

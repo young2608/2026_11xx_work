@@ -18,7 +18,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ascen.yamp.app.AppViewModel
+import com.ascen.yamp.domain.BandEnhancer
 import com.ascen.yamp.domain.BandSmoother
+import com.ascen.yamp.domain.VisMotion
 import com.ascen.yamp.domain.GramHistory
 import com.ascen.yamp.domain.VisMath
 import com.ascen.yamp.playback.Fx
@@ -30,19 +32,27 @@ import com.ascen.yamp.playback.Fx
  *   그리기: 150×24 Bitmap 하나를 재사용(setPixels) → 늘려 그림. 재생 중 · 보일 때만, 새 레벨이 없고 다 내려앉으면 쉼
  */
 @Composable
-fun GramView(vm: AppViewModel, modifier: Modifier = Modifier) {
+fun GramView(vm: AppViewModel, modifier: Modifier = Modifier, motion: String = VisMotion.DEFAULT, style: String = "theme",
+             speed: String = VisMotion.DEFAULT_SPEED) {
     val s = LocalSkin.current
     val levels by vm.levels.collectAsStateWithLifecycle()
     val latest by rememberUpdatedState(levels)
     val n = Fx.BANDS
     val cols = VisMath.GRAM_COLS
     val sm = remember { BandSmoother(n) }
+    val enh = remember { BandEnhancer(n) }                 // v042 (f71 M3): 강조 + 자동 이득
+    val enhOut = remember { FloatArray(n) }
+    val mot by rememberUpdatedState(motion)
+    val spd by rememberUpdatedState(speed)
+    sm.setSpeed(speed)                                     // v043 (f75): 시간 = 속도
     val gram = remember { GramHistory(n, cols) }
     val bmp = remember { Bitmap.createBitmap(cols, n, Bitmap.Config.ARGB_8888) }
     val img = remember(bmp) { bmp.asImageBitmap() }
     val pixels = remember { IntArray(cols * n) }
-    val stops = remember(s) {
-        if (s.dark) intArrayOf(s.def.argb("graph_bg"), s.def.argb("spectrum_lo"), s.def.argb("spectrum_hi"), s.def.argb("peak"))
+    val stops = remember(s, style) {
+        // v042 (f72 V1): 불꽃 = 바탕 → 오름(빨강) → 스펙트럼 아래색 → 꼭대기색 (PC vis_draw.gram_stops 와 같음)
+        if (style == "fire") intArrayOf(s.def.argb("graph_bg"), s.def.argb("rise"), s.def.argb("spectrum_lo"), s.def.argb("peak"))
+        else if (s.dark) intArrayOf(s.def.argb("graph_bg"), s.def.argb("spectrum_lo"), s.def.argb("spectrum_hi"), s.def.argb("peak"))
         else intArrayOf(s.def.argb("graph_bg"), s.def.argb("spectrum_hi"), s.def.argb("spectrum_lo"), s.def.argb("peak"))
     }
     var frame by remember { mutableLongStateOf(0L) }
@@ -53,10 +63,15 @@ fun GramView(vm: AppViewModel, modifier: Modifier = Modifier) {
         var seen: FloatArray? = null
         var last = -1L
         var acc = 0.0
+        var lastLv = -1L
         while (true) {
             withFrameNanos { tm ->
                 val cur = latest
-                if (cur !== seen) { sm.setTarget(cur); seen = cur }
+                if (cur !== seen) {
+                    val dl = if (lastLv < 0) 0.05 else ((tm - lastLv) / 1e9).coerceIn(0.0, 0.5)
+                    lastLv = tm
+                    sm.setTarget(enh.process(cur, dl, mot, enhOut, speed = spd)); seen = cur
+                }
                 val dt = if (last < 0) TICK_S else (tm - last) / 1e9
                 last = tm
                 sm.step(dt)

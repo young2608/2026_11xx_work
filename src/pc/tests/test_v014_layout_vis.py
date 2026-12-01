@@ -233,7 +233,7 @@ def test_layout_no_hardcoded_colors_and_tips():
     for key in ("menu_bar", "vis_wave", "vis_bars", "vis_chart", "open_folder"):
         assert key in tips.TIPS, key
     import re
-    for f in ("yamp/ui/vis_block.py", "yamp/app/win_now.py", "yamp/app/win_layout.py"):
+    for f in ("yamp/ui/vis_block.py", "yamp/ui/vis_view.py", "yamp/app/win_now.py", "yamp/app/win_layout.py"):
         src = (PC / f).read_text(encoding="utf-8")
         assert not re.search(r"#[0-9a-fA-F]{6}\b", src), f
 

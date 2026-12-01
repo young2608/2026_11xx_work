@@ -19,13 +19,26 @@ class NowMixin:
         c = self.ctrl
         c.visFrame.connect(self.vis.on_frame)
         c.levels.connect(self.vis.on_levels)
-        self.vis.source = lambda: (self.seek.peaks, c.rel_pos(), c.rel_dur(), c.engine.is_playing())
+        c.levels.connect(self._seek_live)                       # v042 (f71 M2): 시크바 재생 위치 맥동
+        self.vis.source = lambda: (self.seek.loud or self.seek.peaks, c.rel_pos(), c.rel_dur(), c.engine.is_playing())
+        self.seek.set_motion(self.vis.view.motion)
+        self.vis.form.motionChosen.connect(self.seek.set_motion)
+        self.seek.set_speed(self.vis.view.speed)                    # v043 (f75)
+        self.vis.form.speedChosen.connect(self.seek.set_speed)
         self.sec_vis.toggled.connect(lambda _o: self._sync_vis())
         self.refresh_up_next()                                 # 빈 상태 안내 · (다음 곡 없음) 바로 표시
 
+    def _seek_live(self, lv):
+        """밴드 레벨 → 지금 소리 크기 0..1 (RMS × 1.4) — 창이 보일 때만"""
+        if not lv or not self.isVisible():
+            return
+        e = (sum(float(x) * float(x) for x in lv) / len(lv)) ** 0.5
+        self.seek.set_live(min(1.0, e * 1.4))
+
     def _page_now(self):
         """v014 (f26 §3.4): 곡 정보 → 소리 시각화 → 다음 곡 (Spotify Now Playing + Up next 흐름) · 빈 상태 안내
-        v015 (f28): 세 블럭 모두 Section(제목 누르면 접기/펼치기) + FoldSplitter(경계를 끌어 크기 조절, 더블클릭 = 기본)"""
+        v015 (f28): 세 블럭 모두 Section(제목 누르면 접기/펼치기) + FoldSplitter(경계를 끌어 크기 조절, 더블클릭 = 기본)
+        v036 (f64 R1): 67줄 → 블럭마다 (_now_info_body · _now_empty_row) — 만드는 순서 같음"""
         from ..ui.fold_split import FoldSplitter
         from ..ui.section import Section
         from ..ui.vis_block import VisBlock
@@ -34,40 +47,7 @@ class NowMixin:
         metrics.margins(v, 20, 12, 20, 12)
         v.setSpacing(0)
         # ---- 곡 정보
-        body = QWidget()
-        cv = QHBoxLayout(body)
-        metrics.margins(cv, 8, 4, 8, 8)
-        metrics.spacing(cv, 18)
-        metrics.fix(self.cover, 160, 160)
-        cv.addWidget(self.cover, 0, Qt.AlignmentFlag.AlignTop)
-        right = QVBoxLayout()
-        metrics.spacing(right, 4)
-        from ..ui.widgets import ElideLabel
-        self.now_title = ElideLabel("yMp3Player", objectName="nowTitle")      # v016: 긴 제목은 … + 마우스를 올리면 전체
-        self.now_sub = ElideLabel("음악 파일·폴더를 끌어다 놓거나 아래 버튼으로 여세요", objectName="nowSub")
-        for lb in (self.now_title, self.now_sub):
-            metrics.fix(lb, min_w=80)
-        right.addWidget(self.now_title)
-        right.addWidget(self.now_sub)
-        right.addWidget(self.info)
-        lcd = QFrame(objectName="lcd")
-        lh = QHBoxLayout(lcd)
-        metrics.margins(lh, 6, 4, 6, 4)
-        lh.addWidget(self.lcd)
-        lh.addWidget(self.spec, 1)
-        right.addWidget(lcd)
-        self.empty_row = QWidget()
-        er = QHBoxLayout(self.empty_row)
-        metrics.margins(er, 0, 4, 0, 0)
-        er.addWidget(IconButton("addFile", "open", self.open_files, size=22))
-        er.addWidget(IconButton("addFolder", "open_folder", self.open_folder, size=22))
-        hint = QLabel("파일 열기 · 폴더 열기 (Ctrl+O · Ctrl+Shift+O)", objectName="emptyHint")
-        hint.setWordWrap(True)
-        metrics.fix(hint, min_w=60)
-        er.addWidget(hint, 1)
-        right.addWidget(self.empty_row)
-        right.addStretch(1)
-        cv.addLayout(right, 1)
+        body = self._now_info_body()
         self.title.setParent(w)                                # 예전 LCD 제목 줄 (클래식 배치용) — 단순 배치에서는 숨김
         self.title.hide()
         self.sec_info = Section("곡 정보", "main.info", self.cfg, body)
@@ -75,7 +55,7 @@ class NowMixin:
         # ---- 소리 시각화
         self.vis = VisBlock(self.cfg, header=False)
         self.sec_vis = Section("비주얼라이저", "main.vis", self.cfg, self.vis)        # v026: 이름 (Poweramp · foobar2000 · Winamp 처럼)
-        self.sec_vis.head.addLayout(self.vis.mode_row)              # 모드 버튼은 제목 줄 오른쪽 (세로 공간 절약)
+        self.sec_vis.add_layout(self.vis.mode_row)                  # 모드 버튼은 제목 줄 오른쪽 (세로 공간 절약) · v042: ⤢ 앞
         # ---- 다음 곡
         self.up_next = QListWidget(objectName="upNext")
         metrics.fix(self.up_next, min_h=60)
@@ -90,6 +70,48 @@ class NowMixin:
         v.addWidget(self.now_split, 1)
         w.tools = []
         return w
+
+    def _now_info_body(self):
+        """곡 정보 블럭 내용: 표지 | 제목 · 가수 · 형식 · LCD(시간 + 스펙트럼) · 빈 상태 안내"""
+        from ..ui.widgets import ElideLabel
+        body = QWidget()
+        cv = QHBoxLayout(body)
+        metrics.margins(cv, 8, 4, 8, 8)
+        metrics.spacing(cv, 18)
+        metrics.fix(self.cover, 160, 160)
+        cv.addWidget(self.cover, 0, Qt.AlignmentFlag.AlignTop)
+        right = QVBoxLayout()
+        metrics.spacing(right, 4)
+        self.now_title = ElideLabel("yMp3Player", objectName="nowTitle")      # v016: 긴 제목은 … + 마우스를 올리면 전체
+        self.now_sub = ElideLabel("음악 파일·폴더를 끌어다 놓거나 아래 버튼으로 여세요", objectName="nowSub")
+        for lb in (self.now_title, self.now_sub):
+            metrics.fix(lb, min_w=80)
+        right.addWidget(self.now_title)
+        right.addWidget(self.now_sub)
+        right.addWidget(self.info)
+        lcd = QFrame(objectName="lcd")
+        lh = QHBoxLayout(lcd)
+        metrics.margins(lh, 6, 4, 6, 4)
+        lh.addWidget(self.lcd)
+        lh.addWidget(self.spec, 1)
+        right.addWidget(lcd)
+        right.addWidget(self._now_empty_row())
+        right.addStretch(1)
+        cv.addLayout(right, 1)
+        return body
+
+    def _now_empty_row(self):
+        """곡이 없을 때: 파일 열기 · 폴더 열기 버튼 + 안내"""
+        self.empty_row = QWidget()
+        er = QHBoxLayout(self.empty_row)
+        metrics.margins(er, 0, 4, 0, 0)
+        er.addWidget(IconButton("addFile", "open", self.open_files, size=22))
+        er.addWidget(IconButton("addFolder", "open_folder", self.open_folder, size=22))
+        hint = QLabel("파일 열기 · 폴더 열기 (Ctrl+O · Ctrl+Shift+O)", objectName="emptyHint")
+        hint.setWordWrap(True)
+        metrics.fix(hint, min_w=60)
+        er.addWidget(hint, 1)
+        return self.empty_row
 
     def _info_head(self):
         """곡 정보를 접으면 제목 줄에 지금 곡 이름 (접어도 무슨 곡인지 보이게)"""
@@ -109,8 +131,7 @@ class NowMixin:
     #   전에는 UI 스레드에서 QImage.loadFromData + 800px 축소 → 큰 앨범아트면 곡 넘길 때 수십 ms 멈춤.
     #   세대 번호로 빨리 넘긴 곡의 늦은 결과는 버림 · 디코드가 끝날 때까지 이전 표지를 그대로 둠(깜빡임 없음)
     def load_cover(self, t, info):
-        from PyQt6.QtCore import QThreadPool
-        from ..core.bg import BgEmitter, BgTask
+        from ..core.bg import BgEmitter, BgTask, serial_pool
         self._cover_gen = getattr(self, "_cover_gen", 0) + 1
         self._cover_ph = info.album or t.display
         data = bytes(info.cover or b"")
@@ -118,8 +139,7 @@ class NowMixin:
             self._apply_cover(None)
             return
         if getattr(self, "_cover_pool", None) is None:
-            self._cover_pool = QThreadPool(self)
-            self._cover_pool.setMaxThreadCount(1)
+            self._cover_pool = serial_pool(self)
             self._cover_em = BgEmitter(self)
             self._cover_em.done.connect(self._on_cover_ready)
         gen = self._cover_gen

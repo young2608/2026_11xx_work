@@ -23,11 +23,21 @@ def match(text: str, query: str) -> bool:
     return all(w in t for w in query.lower().split())
 
 
-def search_tracks(rows, query: str, limit: int = MAX_TRACKS):
+HAY_KEYS = ("title", "artist", "album", "path")
+
+
+def haystack(r) -> str:
+    """찾을 글자 (소문자) — v059 (f86 U2): 창을 열 때 곡마다 한 번 (전: 글자를 칠 때마다 2만 곡 × 이어 붙이기 + lower)"""
+    return " ".join(str(r.get(k) or "") for k in HAY_KEYS).lower()
+
+
+def search_tracks(rows, query: str, limit: int = MAX_TRACKS, hays=None):
+    """hays: rows 와 같은 순서의 haystack() 목록 (없으면 그 자리에서 만듦) — 결과 같음"""
     out = []
-    for r in rows:
-        s = " ".join(str(r.get(k) or "") for k in ("title", "artist", "album", "path"))
-        if match(s, query):
+    words = query.lower().split()
+    for i, r in enumerate(rows):
+        h = hays[i] if hays is not None else haystack(r)
+        if all(w in h for w in words):
             out.append(r)
             if len(out) >= limit:
                 break
@@ -51,7 +61,7 @@ class QuickFind(QDialog):
         self.edit.textChanged.connect(self.refresh)
         self.edit.returnPressed.connect(self.run_current)
         self.list.itemActivated.connect(lambda it: self.run(it))
-        self._rows = None
+        self._rows = self._hays = None
         self.refresh("")
 
     def keyPressEvent(self, e):
@@ -84,7 +94,8 @@ class QuickFind(QDialog):
                     self._add("folder", f"{os.path.basename(f.rstrip('/')) or f}   —  {f}", ("folder", f))
             if self._rows is None:
                 self._rows = self.ctrl.library.all_tracks()
-            for r in search_tracks(self._rows, q):
+                self._hays = [haystack(r) for r in self._rows]
+            for r in search_tracks(self._rows, q, hays=self._hays):
                 label = (f"{r['artist']} - " if r.get("artist") else "") + (r.get("title") or os.path.basename(r["path"]))
                 self._add("play", label, ("track", r["key"]))
         if self.list.count():

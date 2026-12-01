@@ -91,7 +91,7 @@ def resolve_full(q: Query, providers, cache: "LyricsCache | None", use_cache: bo
                  timeout_s: float = 6.0, save_beside: bool = False, log_fn=None) -> Result:
     """Qt 비의존 — 테스트 대상. use_cache=False(다시 찾기)면 캐시·실패 기억을 무시
     순서: 캐시 → ① 로컬 · 내장 (차례대로) → ② 실패 기억 → ③ 원격 동시 조회 → 점수로 고르기
-    (vr0.1.0.030 f58: 93줄 → 단계마다 함수)"""
+    (vr0.1.0.030 f58: 93줄 → 단계마다 함수 · v058 f85: 고르기 = _choose)"""
     say = log_fn or (lambda s: None)
     key = cache_key(q.path)
     if cache and use_cache:
@@ -115,6 +115,12 @@ def resolve_full(q: Query, providers, cache: "LyricsCache | None", use_cache: bo
         return Result(None, "not_found")
     say("검색어: " + " · ".join(f"{t} / {a}" for t, a in var))
     cands, errors = _gather_remote(q, var, remote, timeout_s, say)
+    return _choose(q, cands, errors, cache, notfound, min_score, save_beside, say)
+
+
+def _choose(q: Query, cands: list, errors: list, cache, notfound, min_score: int, save_beside: bool, say) -> Result:
+    """v058 (f85 R1): resolve_full 의 ④ 고르기 — 최고 점수 ≥ 기준이면 사용 (캐시 · 옆 .lrc), 아니면 오프라인 · 서버 · 점수 낮음 · 없음"""
+    key = cache_key(q.path)
     best = cands[0] if cands else None
     if best and best["score"] >= min_score:
         ly = _parse_ok(best["lyric"], best["source"])

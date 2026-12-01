@@ -2,7 +2,7 @@
 """iOS 소스 생성 (vr0.1.0.028, f55) — PC · Android 와 같은 값을 iOS 로 (손으로 두 번 쓰지 않게)
 
   python src/ios/tools/gen_ios.py [--build-time "YYYY-MM-DD HH:MM" | --keep-build-time]   (둘 다 없으면 지금 값 유지)
-    1) YampCore/Sources/YampCore/ThemeTable.swift   ← src/testdata/themes.txt (18 테마)
+    1) YampCore/Sources/YampCore/ThemeTable.swift   ← src/testdata/themes.txt (48 테마, v037 테마 가족 포함)
     2) App/BuildInfo.swift                         ← src/pc/yamp/version.py (버전) + 빌드 시각 (규칙 9: 버전__빌드날짜 시간)
     3) project.yml 의 MARKETING_VERSION · CURRENT_PROJECT_VERSION ← version.py (0.1.0 · versionCode)
   build.sh ios 와 GitHub Actions(.github/workflows/ios.yml) 가 빌드 전에 부름. 결과는 늘 같은 내용 (다시 실행해도 안전)
@@ -19,6 +19,16 @@ THEMES = SRC / "testdata" / "themes.txt"
 VERSION_PY = SRC / "pc" / "yamp" / "version.py"
 TOKENS_ORDER = None
 
+
+
+# 어두운 모드 짝 (PC themes.py NIGHT 와 같음) — v037 (f65) 테마 가족: 라이트 주황 → 다크 검정 · 파랑 → 남색 · 초록 → 회색
+FAMILY_NIGHT = (("light_orange", "dark_black"), ("light_blue", "dark_navy"), ("light_green", "dark_gray"))
+
+
+def _night(tab):
+    pairs = [("sunny", "night_sunny")] + [(f"light{i}", f"dark{i}") for i in range(1, 6)]
+    pairs += [(f"{a}{i}", f"{b}{i}") for a, b in FAMILY_NIGHT for i in range(1, 6) if f"{a}{i}" in tab]
+    return pairs
 
 def load_version():
     spec = importlib.util.spec_from_file_location("yamp_version", VERSION_PY)
@@ -62,9 +72,8 @@ def gen_theme_swift() -> str:
         "",
         "public enum ThemeTable {",
         '    public static let defaultName = "sunny"',
-        "    /// 어두운 모드 짝 (써니 → 나이트 써니, 라이트 n → 다크 n, 나머지 밝은 테마 → 다크 블루)",
-        '    public static let night: [String: String] = ["sunny": "night_sunny", "light1": "dark1", "light2": "dark2", '
-        '"light3": "dark3", "light4": "dark4", "light5": "dark5"]',
+        "    /// 어두운 모드 짝 (써니 → 나이트 써니, 라이트 n → 다크 n, v037: 라이트 주황/파랑/초록 n → 다크 검정/남색/회색 n, 나머지 밝은 테마 → 다크 블루)",
+        "    public static let night: [String: String] = [" + ", ".join(f'"{a}": "{b}"' for a, b in _night(tab)) + "]",
         "    public static let all: [ThemeDef] = [",
     ]
     for name, d in tab.items():

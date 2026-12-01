@@ -9,9 +9,19 @@ from ..ui.section import Section
 class ClassicMixin:
     # ================================================= 클래식 배치 (v008 모양)
     def _arrange_classic(self, root):
+        """클래식 배치 — v036 (f64 R1): 67줄 → 위 패널(지금 재생 · 버튼 줄) · 아래 나눔(목록 탭 | 가사) (만드는 순서 같음)"""
         v = QVBoxLayout(root)
         metrics.margins(v, 6, 6, 6, 6)
         metrics.spacing(v, 6)
+        v.addWidget(self._classic_top())
+        v.addWidget(self._classic_split(), 1)
+        self.pages = None
+        self.side = None
+        self.bar_cover = self.bar_title = self.bar_sub = self.bar_pos = self.bar_dur = None
+        self.b_panel_lyrics = self.b_panel_queue = None
+
+    def _classic_top(self):
+        """위 패널: 지금 재생(LCD · 표지 · 제목 · 파형) + 버튼 줄"""
         top = QFrame(objectName="topPanel")
         tv = QVBoxLayout(top)
         metrics.margins(tv, 8, 4, 8, 8)
@@ -35,6 +45,11 @@ class ClassicMixin:
         nv.addWidget(self.seek)
         self.sec_now = Section("지금 재생", "main.now", self.cfg, now, card=False)
         tv.addWidget(self.sec_now)
+        tv.addLayout(self._classic_buttons())
+        return top
+
+    def _classic_buttons(self):
+        """버튼 줄: 재생 조작 · 셔플/반복 · 볼륨 · 도구 · 검색"""
         row3 = QHBoxLayout()
         self.b_play.clicked.disconnect()
         self.b_play.clicked.connect(self.ctrl.play)
@@ -51,8 +66,10 @@ class ClassicMixin:
         for b in (self.b_like, self.b_ab, self.b_speed, self.b_sleep, self.b_mini, self.b_miniplayer, self.b_help):
             row3.addWidget(b)
         row3.addWidget(self.search)
-        tv.addLayout(row3)
-        v.addWidget(top)
+        return row3
+
+    def _classic_split(self):
+        """아래: 목록 탭(재생목록 · 추천 · 라이브러리 · 대기열 · 폴더 · 사운드) | 가사"""
         self.split = QSplitter(Qt.Orientation.Horizontal)
         self.tabs = QTabWidget()
         self.tabs.addTab(self.listv, "재생목록")
@@ -70,8 +87,4 @@ class ClassicMixin:
         self.split.addWidget(self.sec_lyrics)
         self.split.setStretchFactor(0, 1)
         self.split.setStretchFactor(1, 1)
-        v.addWidget(self.split, 1)
-        self.pages = None
-        self.side = None
-        self.bar_cover = self.bar_title = self.bar_sub = self.bar_pos = self.bar_dur = None
-        self.b_panel_lyrics = self.b_panel_queue = None
+        return self.split

@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src"
 IOS = SRC / "ios"
@@ -53,7 +55,7 @@ def test_swift_vis_constants_match_pc():
 
 
 def test_project_and_workflow_settings():
-    import yaml
+    yaml = pytest.importorskip("yaml")      # v034 (f62 T1): MSYS2 에 python-yaml 없으면 이 확인만 건너뜀 (2026-11-22 빌드 중단 원인)
     p = yaml.safe_load((IOS / "project.yml").read_text(encoding="utf-8"))
     t = p["targets"]["yMp3Player"]
     assert p["options"]["deploymentTarget"]["iOS"] == "16.0" and t["platform"] == "iOS"
@@ -71,9 +73,9 @@ def test_project_and_workflow_settings():
 
 
 def test_app_icon_and_sources():
-    from PIL import Image
-    im = Image.open(IOS / "App/Assets.xcassets/AppIcon.appiconset/AppIcon.png")
-    assert im.size == (1024, 1024) and im.mode == "RGB"           # 투명 없음 (App Store 규칙)
+    from PyQt6.QtGui import QImage                                 # v034 (f62 T1): PIL(Pillow) 없이 — MSYS2 에 없을 수 있음
+    im = QImage(str(IOS / "App/Assets.xcassets/AppIcon.appiconset/AppIcon.png"))
+    assert (im.width(), im.height()) == (1024, 1024) and not im.hasAlphaChannel()   # 투명 없음 (App Store 규칙)
     for f in ("YampApp.swift", "Player/PlayerEngine.swift", "Library/Library.swift", "ContentView.swift",
               "Player/NowPlayingView.swift", "Visualizer/VisualizerView.swift", "Theme/Theme.swift", "BuildInfo.swift"):
         assert (IOS / "App" / f).is_file(), f                    # v030: 기능별 폴더 (Player · Library · Visualizer · Settings · Theme)
@@ -91,7 +93,7 @@ def test_build_sh_ios_and_ignore():
     assert "/ios.cfg" in gi and "src/ios/yMp3Player.xcodeproj/" in gi
     ex = (ROOT / "ios.cfg.example").read_text(encoding="utf-8")
     assert "GH_REPO=" in ex and "IOS_PUSH=1" in ex and "GH_BRANCH=ymp3player" in ex       # v029: 전용 브랜치
-    import yaml
+    yaml = pytest.importorskip("yaml")      # v034 (f62 T1): MSYS2 에 python-yaml 없으면 이 확인만 건너뜀 (2026-11-22 빌드 중단 원인)
     w = yaml.safe_load((ROOT / ".github/workflows/ios.yml").read_text(encoding="utf-8"))
     assert w[True]["push"]["branches"] == ["ymp3player"]                                  # 올리면 자동 빌드
     assert 'GH_BRANCH="ymp3player"' in sh and "--keep-build-time" in (ROOT / ".github/workflows/ios.yml").read_text(encoding="utf-8")

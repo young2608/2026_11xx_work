@@ -4,7 +4,7 @@ from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QMenu, QWidget
 
 from ..lyrics.lrc import Lyrics
-from . import skin as skinmod
+from . import metrics, skin as skinmod
 from .qtutil import exec_menu
 
 
@@ -17,7 +17,7 @@ class MiniLyrics(QWidget):
                          | Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowTitle("yMp3Player 가사")
-        self.resize(640, 96)
+        self.resize(metrics.dp(640), metrics.dp(96))      # v035 (f63 F7): 글자 배율 (10pt = 640×96)
         self.ly: Lyrics | None = None
         self.cur = -1
         self.opacity = opacity
@@ -38,10 +38,19 @@ class MiniLyrics(QWidget):
     lockChanged = pyqtSignal(bool)
 
     def set_font_pt(self, pt):
+        """pt = 설정 값(config mini_font_pt, 10pt 화면 기준). v035 (f63 F7): 실제 크기 = pt × 글자 배율 —
+        가사 보기(v025)와 같은 규칙 (전: 4K · 16pt 에서도 미니 가사만 설정 pt 그대로라 상대적으로 작음). 10pt = 그대로"""
+        self._base_pt = int(pt)
+        pt = max(6, int(round(int(pt) * metrics.k())))
         self.f1.setPointSize(int(pt))
         self.f2.setPointSize(max(8, int(pt * 0.65)))
         self.resize(max(self.width(), int(pt * 34)), int(pt * 5.4))
         self.update()
+
+    def rescale(self):
+        """metrics.reapply 가 부름 (글자 크기를 바꿀 때)"""
+        if hasattr(self, "_base_pt"):
+            self.set_font_pt(self._base_pt)
 
     def set_click_through(self, on: bool):
         """잠금: 마우스가 창을 통과 (트레이·메인 메뉴의 '미니 가사 잠금' 으로 해제)"""

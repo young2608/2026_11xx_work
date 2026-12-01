@@ -7,9 +7,9 @@ TopBar(topbar.py) 와 제목 표시줄이 이 서비스의 quotes 를 그림.
 import logging
 import time
 
-from PyQt6.QtCore import QObject, QThreadPool, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from ..core.bg import BgEmitter, BgTask
+from ..core.bg import BgEmitter, BgTask, serial_pool
 from ..domain import ticker as T
 
 log = logging.getLogger("yamp.ticker")
@@ -45,8 +45,7 @@ class TickerService(QObject):
         self._seq = 0
         self._busy = False
         self._last_req = 0.0
-        self._pool = QThreadPool(self)
-        self._pool.setMaxThreadCount(1)
+        self._pool = serial_pool(self)
         self._em = BgEmitter(self)                 # v022 (N7): 공통 백그라운드 작업 (core/bg)
         self._em.done.connect(self._on_bg)
         self._timer = QTimer(self, singleShot=True)

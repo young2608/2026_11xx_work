@@ -2,6 +2,7 @@
 """곡 (Track) · 형식 판별 · 시간 표시 (vr0.1.0.019 R1 — data/playlist.py 에서 나눔, Qt 비의존)"""
 from dataclasses import dataclass
 import os
+from pathlib import PurePosixPath
 
 # 재생 가능한 형식 — vr0.1.0.010 부터 formats.py 표 (testdata/formats.txt 와 같음) 에서 만듦
 from .formats import AUDIO_EXT
@@ -22,11 +23,23 @@ def path_name(path: str) -> str:
     return os.path.basename(path.rstrip(_SEPS))
 
 
-def path_stem(path: str) -> str:
-    """Path(path).stem 과 같은 값 (마지막 '.' 앞, 이름이 '.' 으로 시작하거나 '.' 으로 끝나면 이름 그대로)"""
-    name = path_name(path)
+def _stem_of(name: str) -> str:
+    """이름 → stem. 실행 중인 파이썬의 pathlib 규칙과 같게 (v034 f62 T2):
+      3.13 까지: 마지막 '.' 이 맨 앞이거나 맨 끝이면 이름 그대로 ('a.' → 'a.')
+      3.14 부터: 끝의 '.' 도 확장자 ('a.' → 'a'), 앞부분이 '.' 뿐이면 이름 그대로 ('..a' → '..a')
+    (Windows MSYS2 가 Python 3.14 로 올라가면서 v032 테스트가 'a.' 에서 실패 → exe 빌드 중단, 2026-11-22 빌드 로그)"""
     i = name.rfind(".")
+    if _STEM_314:
+        return name[:i] if i != -1 and name[:i].lstrip(".") else name
     return name[:i] if 0 < i < len(name) - 1 else name
+
+
+_STEM_314 = PurePosixPath("a.").stem == "a"       # 이 파이썬의 pathlib 이 3.14 규칙인지 (한 번만 확인)
+
+
+def path_stem(path: str) -> str:
+    """Path(path).stem 과 같은 값 (실행 중인 파이썬 규칙 — _stem_of)"""
+    return _stem_of(path_name(path))
 
 
 @dataclass

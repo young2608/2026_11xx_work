@@ -33,7 +33,7 @@ VER_TYPE = "r"
 VER_MAJOR = 0
 VER_MINOR = 1
 VER_PATCH = 0
-VER_BUILD = 33
+VER_BUILD = 60
 VER_UPGRADE = ""
 
 VER_TYPES = {"r": "release", "d": "debug", "p": "patch", "t": "test"}
@@ -101,62 +101,60 @@ def _rewrite(t, ma, mi, pa, bu, up) -> str:
     return make(t, ma, mi, pa, bu, up)
 
 
+def _bump(kind: str, ma: int, mi: int, pa: int, bu: int):
+    """--bump major | minor | patch | build(빈 값) → (ma, mi, pa, bu) · 모르는 값 = None (build 999 → patch+1, build 001)"""
+    if kind == "major":
+        return ma + 1, 0, 0, 1
+    if kind == "minor":
+        return ma, mi + 1, 0, 1
+    if kind == "patch":
+        return ma, mi, pa + 1, 1
+    if kind in ("build", ""):
+        return (ma, mi, pa + 1, 1) if bu + 1 > 999 else (ma, mi, pa, bu + 1)
+    return None
+
+
+def _option(a: str, v: str, cur: tuple):
+    """옵션 하나 → ("set", 새 값 6개) · ("err", 안내) · ("out", 출력하고 끝)"""
+    t, ma, mi, pa, bu, up = cur
+    if a == "--bump":
+        n = _bump(v, ma, mi, pa, bu)
+        return ("set", (t, *n, up)) if n else ("err", "bump: major | minor | patch | build")
+    if a == "--type":
+        return ("set", (v, ma, mi, pa, bu, up)) if v in VER_TYPES else ("err", "type: r | d | p | t")
+    if a == "--upgrade":
+        v = "" if v in ("none", "-", "0") else v
+        return ("set", (t, ma, mi, pa, bu, v)) if v in ("", "+", "++") else ("err", "upgrade: none | + | ++")
+    if a == "--set":
+        try:
+            return "set", tuple(parse(v))
+        except ValueError as e:
+            return "err", str(e)
+    if a == "--code":
+        return "out", str(VERSION_CODE)
+    if a == "--exe":
+        return "out", EXE_BASENAME
+    return "help", __doc__
+
+
 def _cli(argv) -> int:
-    t, ma, mi, pa, bu, up = VER_TYPE, VER_MAJOR, VER_MINOR, VER_PATCH, VER_BUILD, VER_UPGRADE
+    """v058 (f85 R1): 57줄 → 옵션 하나씩 (_option) · 올리기 규칙 (_bump) — 출력 · 종료 코드 같음"""
+    cur = (VER_TYPE, VER_MAJOR, VER_MINOR, VER_PATCH, VER_BUILD, VER_UPGRADE)
     if not argv:
         print(VERSION)
         return 0
     changed = False
-    i = 0
-    while i < len(argv):
-        a = argv[i]
-        v = argv[i + 1] if i + 1 < len(argv) else ""
-        if a == "--bump":
-            if v == "major":
-                ma, mi, pa, bu = ma + 1, 0, 0, 1
-            elif v == "minor":
-                mi, pa, bu = mi + 1, 0, 1
-            elif v == "patch":
-                pa, bu = pa + 1, 1
-            elif v in ("build", ""):
-                bu += 1
-                if bu > 999:
-                    bu, pa = 1, pa + 1
-            else:
-                print("bump: major | minor | patch | build", file=sys.stderr)
-                return 2
-            changed = True
-        elif a == "--type":
-            if v not in VER_TYPES:
-                print("type: r | d | p | t", file=sys.stderr)
-                return 2
-            t = v
-            changed = True
-        elif a == "--upgrade":
-            v = "" if v in ("none", "-", "0") else v
-            if v not in ("", "+", "++"):
-                print("upgrade: none | + | ++", file=sys.stderr)
-                return 2
-            up = v
-            changed = True
-        elif a == "--set":
-            try:
-                t, ma, mi, pa, bu, up = parse(v)
-            except ValueError as e:
-                print(e, file=sys.stderr)
-                return 2
-            changed = True
-        elif a == "--code":
-            print(VERSION_CODE)
-            return 0
-        elif a == "--exe":
-            print(EXE_BASENAME)
+    for i in range(0, len(argv), 2):
+        kind, val = _option(argv[i], argv[i + 1] if i + 1 < len(argv) else "", cur)
+        if kind == "set":
+            cur, changed = val, True
+        elif kind == "out":
+            print(val)
             return 0
         else:
-            print(__doc__)
+            print(val, file=sys.stderr if kind == "err" else sys.stdout)
             return 2
-        i += 2
-    print(_rewrite(t, ma, mi, pa, bu, up) if changed else VERSION)
+    print(_rewrite(*cur) if changed else VERSION)
     return 0
 
 

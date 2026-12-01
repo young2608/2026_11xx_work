@@ -6,11 +6,11 @@
 """
 from collections import OrderedDict
 
-from PyQt6.QtCore import QRectF, QSize, Qt, QThreadPool, pyqtSignal
+from PyQt6.QtCore import QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QIconEngine, QImage, QLinearGradient, QPainter, QPixmap
 from PyQt6.QtWidgets import QListView, QListWidget, QListWidgetItem
 
-from ..core.bg import BgEmitter, BgTask
+from ..core.bg import BgEmitter, BgTask, serial_pool
 from . import skin as skinmod, tips
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -136,8 +136,7 @@ class AlbumGrid(QListWidget):
         self._by_album = {}
         self._asked = set()
         self._gen = 0
-        self._pool = QThreadPool(self)
-        self._pool.setMaxThreadCount(1)
+        self._pool = serial_pool(self)
         self._em = BgEmitter(self)                          # v022 (N7): 공통 백그라운드 작업 (core/bg)
         self._em.done.connect(self._on_cover_bg)
         self.itemDoubleClicked.connect(lambda it: self.playRequested.emit(it.data(ROLE)[0], it.data(ROLE)[1]))
@@ -163,7 +162,7 @@ class AlbumGrid(QListWidget):
         self.ratio = dpr(self)
         self.side = int(side)
         self.setIconSize(QSize(self.side, self.side))
-        self.setGridSize(QSize(self.side + 24, self.side + 46))
+        self.setGridSize(self._grid_size())
         self._cache.clear()
         self._bytes = 0
         self._asked.clear()
@@ -171,6 +170,12 @@ class AlbumGrid(QListWidget):
             it = self.item(i)
             it.setIcon(self._ph_icon(it.data(ROLE)[1]))
         self._request_visible()
+
+    def _grid_size(self) -> QSize:
+        """칸 = 표지 + 좌우 여백 · 아래 글자 두 줄 자리. v035 (f63 F7): 여백 · 글자 자리도 글자 배율 (전: 24 · 46px 고정 →
+        16pt 에서 앨범 이름 둘째 줄이 잘림). 10pt = 전과 같음"""
+        from . import metrics
+        return QSize(self.side + metrics.dp(24), self.side + metrics.dp(46))
 
     def set_rows(self, rows):
         from .hidpi import dpr
@@ -180,7 +185,7 @@ class AlbumGrid(QListWidget):
         self._asked.clear()
         self._by_album = {}                                 # v018 (f33 P12): 앨범 → 칸 (표지 도착 시 전체를 훑지 않게)
         self.setIconSize(QSize(self.side, self.side))
-        self.setGridSize(QSize(self.side + 24, self.side + 46))
+        self.setGridSize(self._grid_size())
         self.setUpdatesEnabled(False)
         try:
             self._fill(rows)

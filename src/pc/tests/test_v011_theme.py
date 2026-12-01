@@ -11,6 +11,8 @@ TD = ROOT / "testdata"
 PC = Path(__file__).resolve().parents[1]
 THEMES = ("sunny", "clean_blue", "mint", "cherry", "night_sunny", "neon", "dark", "classic",
           "light1", "light2", "light3", "light4", "light5", "dark1", "dark2", "dark3", "dark4", "dark5")   # v024 단계
+THEMES += tuple(f"{k}{i}" for k in ("light_orange", "light_blue", "light_green", "dark_black", "dark_gray", "dark_navy")
+                for i in range(1, 6))                                                               # v037 (f65) 테마 가족
 
 
 @pytest.fixture
@@ -78,7 +80,7 @@ def test_no_hardcoded_colors_in_source():
     bad = []
     for p in (PC / "yamp").rglob("*.py"):
         rel = p.relative_to(PC / "yamp").as_posix()
-        if rel in ("ui/themes.py", "version.py", "core/version.py"):     # v022: 색 표는 themes.py (skin.py 도 이제 검사 대상)
+        if rel in ("ui/themes.py", "ui/themes_family.py", "version.py", "core/version.py"):     # v022: 색 표는 themes.py (v037: + 자동 생성 themes_family.py)
             continue
         for i, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             if pat.search(ln):
@@ -184,12 +186,27 @@ def test_mini_windows_follow_theme(app, tmp_path):
     w.quit_app()
 
 
+# v053 (f82 N3): 클래식 배치는 대표 테마만 창으로 (전: 48개 × 창 그리기 — Windows 5 s · 단순 배치 48개는 위 테스트가 모두 확인)
+#   대표 = 기본 8개 + 단계 테마마다 1 · 5단계 (가장 밝은/어두운 끝). 나머지는 아래 test_classic_stylesheet_all_themes 가 창 없이 전부
+CLASSIC_SAMPLE = THEMES[:8] + tuple(t for t in THEMES[8:] if t.endswith(("1", "5")))
+
+
+def test_classic_stylesheet_all_themes(app):
+    """48 테마 모두: 스타일 시트 · 팔레트 · 아이콘 색 토큰이 만들어짐 (창 없이, 빠름)"""
+    from yamp.ui import skin
+    for name in THEMES:
+        s = skin.get(name)
+        css = skin.stylesheet(s)
+        assert css and s.text.lower() in css.lower() and skin.palette(s) is not None
+
+
 def test_classic_layout_follows_theme(app, tmp_path):
     from yamp.ui import skin
+    assert 20 <= len(CLASSIC_SAMPLE) < len(THEMES) and "sunny" in CLASSIC_SAMPLE
     cfg, w = _win(tmp_path, layout="classic")
     w.show()
     app.processEvents()
-    for name in THEMES:
+    for name in CLASSIC_SAMPLE:
         w.apply_skin(name)
         app.processEvents()
         assert _icon_color(w.b_prev) == skin.get(name).text

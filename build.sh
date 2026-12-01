@@ -63,6 +63,7 @@ deps() {
             mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-pyqt6 \
             mingw-w64-ucrt-x86_64-qt6-multimedia mingw-w64-ucrt-x86_64-python-numpy \
             mingw-w64-ucrt-x86_64-python-mutagen mingw-w64-ucrt-x86_64-python-pytest \
+            mingw-w64-ucrt-x86_64-python-yaml \
             mingw-w64-ucrt-x86_64-pyinstaller zip unzip || return 1
         if [ "${1:-}" = "mpv" ]; then
             pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-mpv || c_err "mpv 설치 실패 (Qt 엔진은 그대로 사용 가능)"
@@ -113,10 +114,14 @@ qt_doctor() {
 pc_test() {
     qt_doctor || { c_err "Qt 환경 문제 → 테스트 · exe 빌드 중단 (위 '고치는 방법' 실행 후 다시 빌드, 소스 문제 아님)"; return 1; }
     c_info "PC 테스트 (pytest)"
+    # v040 (f69 R3): 빠진 선택 패키지 안내 (테스트 건너뜀 이유를 미리) · -rs = 건너뜀 이유를 줄이지 않고 끝에 모아 보임
+    (cd "$PC" && "$PY" -c "import yaml" >/dev/null 2>&1) || \
+        echo "참고     : PyYAML 없음 → iOS 설정 테스트 2개 건너뜀 (설치: ./build.sh deps 또는 pacman -S mingw-w64-ucrt-x86_64-python-yaml)"
     # v011b: -v = 테스트마다 한 줄 (진행이 보임) · 느린 테스트 10개 · 한 테스트가 120초 넘으면 스레드 상태를 로그에 남김
     #        테스트 중 인터넷은 tests/conftest.py 가 막음 (가사 서버 접속 대기로 수십 분 걸리던 문제)
-    (cd "$PC" && QT_QPA_PLATFORM=offscreen "$PY" -m pytest -v -p no:cacheprovider --durations=10 \
-        -o faulthandler_timeout=120 -o console_output_style=classic tests)
+    # v044 (f76 R3): 테스트 파일마다 따로 실행 · 비정상 종료(접근 위반)한 파일만 한 번 다시 — tools/run_tests.py
+    #   (전: 한 프로세스에서 모두 → Windows 에서 GUI 테스트 하나가 가끔 접근 위반으로 죽으면 pytest 전체 · exe 빌드 중단)
+    (cd "$PC" && QT_QPA_PLATFORM=offscreen "$PY" tools/run_tests.py tests)
 }
 
 exe() {
@@ -158,9 +163,11 @@ exe() {
     [ $rc = 0 ] || { c_err "PyInstaller 실패"; return 1; }
     if [ "$mode" = "onefile" ]; then
         ls "$DIST/$BASE"* >/dev/null 2>&1 || { c_err "exe 없음"; return 1; }
+        exe_selftest "$DIST/$BASE.exe" || return 1
         c_ok "OK  dist/$BASE.exe  (config.txt·log/ 는 첫 실행 때 exe 옆에 생성)"
         return 0
     fi
+    exe_selftest "$DIST/$BASE/$BASE.exe" || return 1
     # 배포 폴더: exe + _internal + config.txt + log/ + README
     c_info "배포 폴더 · win64.zip"
     cp -f "$PC/config.txt" "$DIST/$BASE/config.txt"
@@ -179,6 +186,50 @@ EOF
     c_ok "OK  dist/${BASE}_win64.zip"
 }
 
+# v044 (f76 R1): 만든 exe 를 실제로 실행해 자체 검사 (창 없음) — 모듈 빠짐 · 버전 · 빌드 시각
+#   (전: exe 파일이 생겼는지만 봄 → PyInstaller 가 모듈을 빠뜨려도 '성공', 사용자가 실행해야 알았음)
+exe_selftest() {
+    c_info "exe 자체 검사 (--selftest)"
+    local out="$PC/build/selftest.json"
+    rm -f "$out"
+    timeout 180 "$1" --selftest "$(winpath "$out")"
+    local rc=$?
+    [ -f "$out" ] || { c_err "exe 자체 검사: 결과 파일 없음 (rc=$rc) — exe 가 시작되지 않음"; return 1; }
+    "$PY" - "$(winpath "$out")" "$VER" "$YAMP_BUILD_TIME" <<'PYEOF' || { c_err "exe 자체 검사 실패 (위 내용 · $out)"; return 1; }
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+bad = []
+if not d.get("ok"):
+    bad.append("import 실패 " + ", ".join(f"{k} ({v})" for k, v in d.get("failed", {}).items()))
+if d.get("version") != sys.argv[2]:
+    bad.append(f"버전 다름 {d.get('version')} (기대 {sys.argv[2]})")
+if d.get("build_time") != sys.argv[3]:
+    bad.append(f"빌드 시각 다름 {d.get('build_time')} (기대 {sys.argv[3]})")
+print(f"exe 자체 검사: {'OK' if not bad else ' · '.join(bad)} · 모듈 {d.get('modules')}개 · Python {d.get('python')} · 묶음 {d.get('frozen')}")
+vm = d.get("vis_ms") or {}
+if vm or d.get("vis_error"):        # v049 (f80 R2): 참고 값 (판정에 안 씀)
+    print("비주얼라이저 1프레임 (200 %): " + (" · ".join(f"{ {'chart': '레벨', 'wave': '웨이브'}.get(k, k)} {v} ms" for k, v in vm.items()) or d.get("vis_error", "")))
+sys.exit(1 if bad else 0)
+PYEOF
+}
+
+# v044 (f76 R2): apk 검사 — 압축 CRC · dex · 앱 버전(versionName) · 서명 블록 (전: 파일이 있는지만 봄)
+apk_check() {
+    "$PY" - "$(winpath "$1")" "$VER" <<'PYEOF' || { c_err "apk 검사 실패: $1"; return 1; }
+import sys, zipfile
+p, ver = sys.argv[1], sys.argv[2]
+z = zipfile.ZipFile(p)
+bad = z.testzip()
+dex = [n for n in z.namelist() if n.endswith(".dex")]
+man = z.read("AndroidManifest.xml") if "AndroidManifest.xml" in z.namelist() else b""
+ok_ver = ver.encode("utf-16-le") in man or ver.encode() in man
+with open(p, "rb") as f:
+    sig = b"APK Sig Block 42" in f.read()
+print(f"apk 검사: CRC {'OK' if bad is None else bad} · dex {len(dex)}개 · 버전 {ver} {'OK' if ok_ver else '없음'} · 서명 {'OK' if sig else '없음'}")
+sys.exit(0 if (bad is None and dex and ok_ver and sig) else 1)
+PYEOF
+}
+
 apk() {
     local kind="${1:-release}"
     c_info "Android apk  $VER  ($YAMP_BUILD_TIME)"
@@ -191,12 +242,14 @@ apk() {
     local task="assembleRelease" sub="release" suffix=""
     [ "$kind" = "debug" ] && { task="assembleDebug"; sub="debug"; suffix="_debug"; }
     echo "Gradle 시작 (첫 빌드는 라이브러리 다운로드로 몇 분 걸릴 수 있음)"
-    (cd "$AND" && ./gradlew --no-daemon --console=plain testDebugUnitTest "$task") || { c_err "Gradle 실패 (위 로그 확인)"; return 1; }
+    (cd "$AND" && ./gradlew --no-daemon --console=plain testDebugUnitTest "$task") || { android_test_summary; c_err "Gradle 실패 (위 로그 확인)"; return 1; }
+    android_test_summary
     local out="$AND/app/build/outputs/apk/$sub/${BASE}${suffix}.apk"
     [ -f "$out" ] || out="$(ls "$AND/app/build/outputs/apk/$sub/"*.apk 2>/dev/null | head -1)"
     [ -f "$out" ] || { c_err "apk 없음"; return 1; }
     mkdir -p "$DIST"
     cp -f "$out" "$DIST/${BASE}${suffix}.apk"
+    apk_check "$DIST/${BASE}${suffix}.apk" || return 1
     c_ok "OK  dist/${BASE}${suffix}.apk"
 }
 
@@ -205,6 +258,31 @@ android_test() {
     find_jdk && find_sdk || { c_err "JDK/SDK 없음 — 건너뜀"; return 0; }
     echo "sdk.dir=$(winpath "$SDK")" > "$AND/local.properties"
     (cd "$AND" && ./gradlew --no-daemon --console=plain testDebugUnitTest)
+    local rc=$?
+    android_test_summary
+    return $rc
+}
+
+# v051 (f81 R2): Android 단위 테스트 수를 빌드 로그에 (전: Gradle 은 실패할 때만 알려 줘서 몇 개가 돌았는지 로그로 알 수 없었음)
+android_test_summary() {
+    "$PY" - "$(winpath "$AND/app/build/test-results/testDebugUnitTest")" <<'PYEOF' || true
+import glob, os, re, sys
+t = f = s = 0
+files, bad = 0, []
+for p in sorted(glob.glob(os.path.join(sys.argv[1], "*.xml"))):
+    x = open(p, encoding="utf-8", errors="replace").read()
+    m = re.search(r'<testsuite[^>]*?tests="(\d+)"[^>]*?skipped="(\d+)"[^>]*?failures="(\d+)"[^>]*?errors="(\d+)"', x)
+    if not m:
+        continue
+    files += 1
+    t, s, f = t + int(m[1]), s + int(m[2]), f + int(m[3]) + int(m[4])
+    for c in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<(failure|error)', x):
+        bad.append(f"{c[2].rsplit('.', 1)[-1]}.{c[1]}")
+if not files:
+    print("Android 단위 테스트: 결과 파일 없음")
+else:
+    print(f"Android 단위 테스트: {t - f - s} 통과 · {f} 실패 · {s} 건너뜀 (파일 {files}개)" + (" — 실패: " + ", ".join(bad[:5]) if bad else ""))
+PYEOF
 }
 
 clean() {
@@ -294,6 +372,17 @@ ios() {
     echo "설치: Sideloadly 에 끌어다 놓고 Apple ID 로 Start (무료 계정 = 7일마다 다시) — docs/ios_setup.md"
 }
 
+ios_skip_reason() {
+    # all 에서 iPhone 을 건너뛸 이유 (없으면 빈 줄) — 이 PC 에 아직 준비가 안 된 경우만
+    if ! command -v gh >/dev/null 2>&1; then
+        echo "gh(GitHub CLI) 없음 → pacman -S mingw-w64-ucrt-x86_64-github-cli 후 gh auth login"
+    elif ! command -v git >/dev/null 2>&1; then
+        echo "git 없음 → pacman -S git"
+    elif ! gh auth status -h github.com >/dev/null 2>&1; then
+        echo "GitHub 로그인 전 → gh auth login (한 번만)"
+    fi
+}
+
 pack_release() {
     c_info "release zip"
     local files=()
@@ -312,7 +401,15 @@ all() {
     apk || r_apk=1
     ios_cfg
     if [ -n "$GH_REPO" ] && [ "$IOS_IN_ALL" = 1 ]; then
-        if ios; then ios_msg="OK  dist/${BASE}_ios_unsigned.ipa"; else r_ios=1; ios_msg="실패"; fi
+        # v037 (f65 B3): all 에서는 gh 가 없거나 로그인 전이면 iPhone 만 '건너뜀' (전: 실패 → PC · Android 가 OK 여도 BUILD_RESULT 실패)
+        #   ./build.sh ios 로 직접 부르면 전처럼 실패로 알림
+        local why
+        why="$(ios_skip_reason)"
+        if [ -n "$why" ]; then
+            c_info "iOS (GitHub Actions → 서명 없는 ipa)"
+            echo "건너뜀: $why"
+            ios_msg="건너뜀 ($why)"
+        elif ios; then ios_msg="OK  dist/${BASE}_ios_unsigned.ipa"; else r_ios=1; ios_msg="실패"; fi
     fi
     pack_release
     c_info "결과  ${VER}__${YAMP_BUILD_TIME}"

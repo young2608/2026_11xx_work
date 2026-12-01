@@ -20,6 +20,9 @@ import sys
 
 from PyQt6.QtCore import QAbstractNativeEventFilter
 
+from .com_sta import StaWorker, apartment_name, pump_messages, sta_init, sta_uninit
+from .win_gdi import _GUID, _qimage_to_hicon, _guid, _win_api  # noqa: F401  (f85 M1: 옛 경로 그대로 — taskbar_com · 테스트)
+
 log = logging.getLogger("yamp.win")
 
 IS_WIN = sys.platform == "win32"
@@ -106,115 +109,6 @@ def progress_key(pos_ms: int, dur_ms: int, state: str) -> tuple[str, int]:
     return st, max(0, min(1000, p * 1000 // d))
 
 
-# ====================================================================== Windows 전용 ctypes 도우미
-class _GUID(ctypes.Structure):
-    _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16), ("Data3", ctypes.c_uint16),
-                ("Data4", ctypes.c_ubyte * 8)]
-
-
-class _ICONINFO(ctypes.Structure):
-    _fields_ = [("fIcon", ctypes.c_int), ("xHotspot", ctypes.c_uint32), ("yHotspot", ctypes.c_uint32),
-                ("hbmMask", ctypes.c_void_p), ("hbmColor", ctypes.c_void_p)]
-
-
-class _BITMAPINFOHEADER(ctypes.Structure):
-    _fields_ = [("biSize", ctypes.c_uint32), ("biWidth", ctypes.c_int32), ("biHeight", ctypes.c_int32),
-                ("biPlanes", ctypes.c_uint16), ("biBitCount", ctypes.c_uint16), ("biCompression", ctypes.c_uint32),
-                ("biSizeImage", ctypes.c_uint32), ("biXPelsPerMeter", ctypes.c_int32),
-                ("biYPelsPerMeter", ctypes.c_int32), ("biClrUsed", ctypes.c_uint32), ("biClrImportant", ctypes.c_uint32)]
-
-
-class _BITMAPINFO(ctypes.Structure):
-    _fields_ = [("bmiHeader", _BITMAPINFOHEADER), ("bmiColors", ctypes.c_uint32 * 1)]
-
-
-_api = None
-
-
-def _win_api():
-    """user32/gdi32/ole32 함수 원형 (별도 WinDLL 인스턴스 — 다른 모듈의 windll.* argtypes 와 섞이지 않게)"""
-    global _api
-    if _api is not None:
-        return _api
-    from ctypes import wintypes as w
-    VP = ctypes.c_void_p
-    u = ctypes.WinDLL("user32", use_last_error=True)
-    g = ctypes.WinDLL("gdi32")
-    o = ctypes.WinDLL("ole32")
-    for fn, args, res in (
-            (u.RegisterWindowMessageW, [w.LPCWSTR], w.UINT),
-            (u.CreateIconIndirect, [ctypes.POINTER(_ICONINFO)], VP),
-            (u.DestroyIcon, [VP], w.BOOL),
-            (u.GetSystemMetrics, [ctypes.c_int], ctypes.c_int),
-            (g.CreateDIBSection, [VP, ctypes.POINTER(_BITMAPINFO), w.UINT, ctypes.POINTER(VP), VP, w.DWORD], VP),
-            (g.CreateBitmap, [ctypes.c_int, ctypes.c_int, w.UINT, w.UINT, VP], VP),
-            (g.DeleteObject, [VP], w.BOOL),
-            (o.CoInitializeEx, [VP, w.DWORD], ctypes.c_long),
-            (o.CoUninitialize, [], None),
-            (o.CLSIDFromString, [w.LPCWSTR, ctypes.POINTER(_GUID)], ctypes.c_long),
-            (o.CoCreateInstance, [ctypes.POINTER(_GUID), VP, w.DWORD, ctypes.POINTER(_GUID), ctypes.POINTER(VP)],
-             ctypes.c_long)):
-        fn.argtypes = args
-        fn.restype = res
-    _api = {"user32": u, "gdi32": g, "ole32": o}
-    return _api
-
-
-def _guid(text: str) -> _GUID:
-    g = _GUID()
-    hr = _win_api()["ole32"].CLSIDFromString(text, ctypes.byref(g))
-    if hr < 0:
-        raise OSError("CLSIDFromString 0x%08x" % (hr & 0xFFFFFFFF))
-    return g
-
-
-def _qimage_to_hicon(img) -> int:
-    """QImage → HICON. PyQt6 에 QImage.toHICON 이 있으면 사용 (Windows 빌드에만 존재), 없으면 32bpp DIB + CreateIconIndirect"""
-    from PyQt6.QtGui import QImage
-    fn = getattr(img, "toHICON", None)
-    if callable(fn):
-        try:
-            h = int(fn())
-            if h:
-                return h
-        except Exception as e:                  # noqa: BLE001
-            log.debug("QImage.toHICON 실패 → ctypes 대체: %s", e)
-    a = _win_api()
-    im = img.convertToFormat(QImage.Format.Format_ARGB32)        # 메모리상 BGRA (비곱셈 알파) — 32bpp 아이콘 형식과 같음
-    w_, h_ = im.width(), im.height()
-    bpl = im.bytesPerLine()
-    ptr = im.constBits()
-    ptr.setsize(im.sizeInBytes())
-    raw = bytes(ptr)
-    bi = _BITMAPINFO()
-    bi.bmiHeader.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
-    bi.bmiHeader.biWidth = w_
-    bi.bmiHeader.biHeight = -h_                                   # top-down
-    bi.bmiHeader.biPlanes = 1
-    bi.bmiHeader.biBitCount = 32
-    bi.bmiHeader.biCompression = 0                                # BI_RGB
-    bits = ctypes.c_void_p()
-    hbm_color = a["gdi32"].CreateDIBSection(None, ctypes.byref(bi), 0, ctypes.byref(bits), None, 0)
-    if not hbm_color or not bits.value:
-        raise OSError("CreateDIBSection 실패")
-    hbm_mask = None
-    try:
-        for y in range(h_):                                       # DIB 줄 폭 = w*4 (32bpp 는 패딩 없음)
-            ctypes.memmove(bits.value + y * w_ * 4, raw[y * bpl: y * bpl + w_ * 4], w_ * 4)
-        mask_bytes = ((w_ + 15) // 16) * 2 * h_                    # 1bpp, WORD 정렬 — 전부 0 (알파 채널 사용)
-        mask_buf = ctypes.create_string_buffer(mask_bytes)
-        hbm_mask = a["gdi32"].CreateBitmap(w_, h_, 1, 1, mask_buf)
-        ii = _ICONINFO(1, 0, 0, hbm_mask, hbm_color)
-        hicon = a["user32"].CreateIconIndirect(ctypes.byref(ii))
-        if not hicon:
-            raise OSError("CreateIconIndirect 실패 (err %s)" % ctypes.get_last_error())
-        return int(hicon)
-    finally:
-        a["gdi32"].DeleteObject(hbm_color)
-        if hbm_mask:
-            a["gdi32"].DeleteObject(hbm_mask)
-
-
 def _make_hicon(name: str, size: int) -> int:
     from PyQt6.QtGui import QColor, QImage
     from ..ui import icons
@@ -233,6 +127,7 @@ class TaskbarControl(QAbstractNativeEventFilter):
         self._cbs = {BTN_PREV: on_prev, BTN_TOGGLE: on_toggle, BTN_NEXT: on_next}
         self._ptr = None                # ITaskbarList3*
         self._fns = {}
+        self._worker = None             # v049 (f80 R1): 전용 STA 스레드 (메인 스레드가 MTA 일 때)
         self._co_init = False
         self._icons = {}                # 이름 → HICON
         self._buttons_added = False
@@ -246,7 +141,10 @@ class TaskbarControl(QAbstractNativeEventFilter):
         try:
             self._init_com()
         except Exception as e:          # noqa: BLE001
-            log.warning("작업 표시줄 기능 사용 불가: %s", e)
+            if "0x80004002" in str(e):  # v053 (f82 N1): 셸이 ITaskbarList3 를 안 줌 (f80 · f81 원격 PC) — 앱 오류 아님 → 안내 한 줄
+                log.info("작업 표시줄 썸네일 버튼 · 진행률 사용 안 함 — 이 PC 작업 표시줄이 지원하지 않음 (%s)", e)
+            else:
+                log.warning("작업 표시줄 기능 사용 불가: %s", e)
             self._release()
             return
         try:
@@ -257,37 +155,41 @@ class TaskbarControl(QAbstractNativeEventFilter):
 
     # ------------------------------------------------------------ COM
     def _init_com(self):
+        """v049 (f80 R1): 이 스레드에서 만들기 → 실패 + 이 스레드가 MTA 면 전용 STA 스레드에서 (MTA 면 ITaskbarList3 프록시가 없어
+        E_NOINTERFACE). v053 (f82 N1): 원격 PC 는 STA(MAINSTA)에서도 0x80004002 = 셸 쪽 → STA 면 다시 해 보지 않음"""
         a = _win_api()
-        hr = a["ole32"].CoInitializeEx(None, 0x2)                 # COINIT_APARTMENTTHREADED (Qt 가 이미 했으면 S_FALSE)
-        self._co_init = hr >= 0                                  # RPC_E_CHANGED_MODE(음수) 면 짝 맞출 필요 없음
-        clsid, iid = _guid(CLSID_TaskbarList), _guid(IID_ITaskbarList3)
-        p = ctypes.c_void_p()
-        hr = a["ole32"].CoCreateInstance(ctypes.byref(clsid), None, 0x1, ctypes.byref(iid), ctypes.byref(p))  # CLSCTX_INPROC_SERVER
-        if hr < 0 or not p.value:
-            raise OSError("CoCreateInstance(TaskbarList) 0x%08x" % (hr & 0xFFFFFFFF))
-        self._ptr = p.value
-        from ctypes import wintypes as w
-        L, VP = ctypes.c_long, ctypes.c_void_p
-        protos = {
-            "Release": ctypes.WINFUNCTYPE(ctypes.c_ulong, VP),
-            "HrInit": ctypes.WINFUNCTYPE(L, VP),
-            "SetProgressValue": ctypes.WINFUNCTYPE(L, VP, w.HWND, ctypes.c_ulonglong, ctypes.c_ulonglong),
-            "SetProgressState": ctypes.WINFUNCTYPE(L, VP, w.HWND, ctypes.c_int),
-            "ThumbBarAddButtons": ctypes.WINFUNCTYPE(L, VP, w.HWND, w.UINT, ctypes.POINTER(THUMBBUTTON)),
-            "ThumbBarUpdateButtons": ctypes.WINFUNCTYPE(L, VP, w.HWND, w.UINT, ctypes.POINTER(THUMBBUTTON)),
-        }
-        vtbl = ctypes.cast(ctypes.c_void_p(self._ptr), ctypes.POINTER(ctypes.c_void_p))[0]
-        slots = ctypes.cast(ctypes.c_void_p(vtbl), ctypes.POINTER(ctypes.c_void_p))
-        self._fns = {n: proto(slots[VT[n]]) for n, proto in protos.items()}
-        hr = self._fns["HrInit"](self._ptr)
-        if hr < 0:
-            raise OSError("ITaskbarList3.HrInit 0x%08x" % (hr & 0xFFFFFFFF))
+        hr0 = a["ole32"].CoInitializeEx(None, 0x2)                # COINIT_APARTMENTTHREADED (Qt 가 이미 했으면 S_FALSE)
+        self._co_init = hr0 >= 0                                 # RPC_E_CHANGED_MODE(음수) 면 짝 맞출 필요 없음
+        apt = apartment_name()
+        from .taskbar_com import create_taskbar_list
+        try:
+            self._ptr, self._fns = create_taskbar_list()
+            log.info("작업 표시줄: 이 스레드에서 만듦 (아파트 %s)", apt)
+            return
+        except OSError as e:
+            first = f"{e} · CoInitializeEx 0x{hr0 & 0xFFFFFFFF:08x} · 아파트 {apt}"
+        if apt != "MTA":                # v053 (f82 N1): STA 스레드로 다시 = MTA 일 때만 (STA 에서 실패면 다시 해도 같음 — f80 확인)
+            raise OSError(first)
+        w = StaWorker(create_taskbar_list, sta_init, sta_uninit, pump_messages)
+        err = w.start_and_wait(3.0)
+        if err:
+            w.stop()
+            raise OSError(f"{first} → STA 스레드도 실패: {err}")
+        self._worker = w
+        self._ptr = w.ptr
+        log.info("작업 표시줄: 전용 STA 스레드에서 만듦 (이 스레드: %s)", first)
 
     def _call(self, name: str, *args) -> bool:
         if not self._ptr:
             return False
         try:
-            hr = self._fns[name](self._ptr, self.hwnd, *args)
+            if self._worker is not None:
+                hr = self._worker.call(name, self.hwnd, *args)
+                if hr is None:
+                    log.debug("%s: STA 스레드 응답 없음", name)
+                    return False
+            else:
+                hr = self._fns[name](self._ptr, self.hwnd, *args)
         except Exception as e:          # noqa: BLE001
             log.debug("%s 오류: %s", name, e)
             return False
@@ -297,7 +199,10 @@ class TaskbarControl(QAbstractNativeEventFilter):
         return True
 
     def _release(self):
-        if self._ptr and "Release" in self._fns:
+        if self._worker is not None:
+            self._worker.stop()                                  # Release + CoUninitialize 는 그 스레드가
+            self._worker = None
+        elif self._ptr and "Release" in self._fns:
             try:
                 self._fns["Release"](self._ptr)
             except Exception:           # noqa: BLE001

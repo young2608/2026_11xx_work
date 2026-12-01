@@ -28,8 +28,9 @@ from ..ui.playlist_view import PlaylistModel, PlaylistView
 from ..ui.qtutil import exec_menu
 from ..ui.sound_view import SoundView
 from ..ui.toast import Toast
-from ..ui.widgets import ElideLabel, LcdTime, ScrollTitle, SpectrumWidget
+from ..ui.widgets import LcdTime, ScrollTitle, SpectrumWidget
 from .win_classic import ClassicMixin
+from .win_playbar import PlayBarMixin
 
 LAYOUTS = ("simple", "classic")
 PANEL_AUTO_HIDE_W = 900        # 창 폭이 이보다 좁으면 오른쪽 패널 자동으로 닫힘
@@ -37,9 +38,10 @@ COMPACT_BAR_W = 980            # 이보다 좁으면 재생 막대의 A-B · 속
 NOW_MAX_W = 1280              # v023: 지금 재생 카드 최대 폭(10pt 기준 px) — 넘으면 가운데 정렬
 
 
-class LayoutMixin(ClassicMixin):
+class LayoutMixin(PlayBarMixin, ClassicMixin):
     # ================================================= 공통 위젯
     def _make_widgets(self):
+        """v058 (f85 R1): 57줄 → 표시 · 버튼 (_make_controls) · 화면들 (_make_views) — 만드는 순서 같음"""
         c = self.ctrl
         self.lcd = LcdTime(self.skin)
         self.lcd.remaining = bool(self.cfg["time_remaining"])
@@ -50,7 +52,11 @@ class LayoutMixin(ClassicMixin):
         self.info = QLabel("  ", objectName="info")
         self.seek = WaveformSeek()                       # 색 = 테마 wave_played / wave_rest
         tips.apply(self.seek, "seek")
+        self._make_controls(c)
+        self._make_views()
 
+    def _make_controls(self, c):
+        """재생 버튼 · 볼륨 · 좋아요 · A-B · 속도 · 슬립 · 미니 · 더보기 · 도움말 · 검색"""
         B = IconButton
         self.b_prev = B("prev", "prev", c.prev)
         self.b_play = B("play", "play", c.toggle, size=22)
@@ -82,6 +88,8 @@ class LayoutMixin(ClassicMixin):
         tips.apply(self.search, "search")
         metrics.fix(self.search, width=180)
 
+    def _make_views(self):
+        """목록 · 가사 · 홈 · 라이브러리 · 대기열 · 폴더 · 사운드 · 알림 · 상태 줄"""
         self.model = PlaylistModel(self.ctrl.pl, self)
         self.listv = PlaylistView()
         self.listv.setModel(self.model)
@@ -146,6 +154,7 @@ class LayoutMixin(ClassicMixin):
     def _build_rail(self):
         """왼쪽 아이콘 레일 — ☰ 메뉴 막대 · [재생] [찾기] [소리] 묶음 · 도움말 · 설정"""
         rail = QFrame(objectName="rail")
+        self.rail = rail                                       # v042 (f71 L1): 가사 전체 화면에서 숨김
         metrics.fix(rail, width=56)
         rv = QVBoxLayout(rail)
         metrics.margins(rv, 8, 10, 8, 10)
@@ -201,6 +210,8 @@ class LayoutMixin(ClassicMixin):
         head.addWidget(self.b_tab_lyrics)
         head.addWidget(self.b_tab_queue)
         head.addStretch(1)
+        self.b_lyr_full = IconButton("maximize", "panel_full", lambda: self.toggle_lyrics_full(), size=16)   # v042 (f71 L1)
+        head.addWidget(self.b_lyr_full)
         head.addWidget(IconButton("close", "panel_close", lambda: self.toggle_panel(None), size=16))
         sv.addLayout(head)
         self.side_stack = QStackedWidget()
@@ -239,83 +250,6 @@ class LayoutMixin(ClassicMixin):
         w.tools = tools
         w.title_label = t
         return w
-
-    def _player_bar(self):
-        bar = QFrame(objectName="playerBar")
-        metrics.fix(bar, height=84)
-        h = QHBoxLayout(bar)
-        metrics.margins(h, 12, 6, 12, 6)
-        metrics.spacing(h, 10)
-        # 왼쪽: 표지 · 제목 · 가수/형식 · 좋아요
-        left = QHBoxLayout()
-        self.bar_cover = QLabel()
-        metrics.fix(self.bar_cover, 52, 52)
-        self.bar_cover.setScaledContents(True)
-        left.addWidget(self.bar_cover)
-        tv = QVBoxLayout()
-        tv.setSpacing(0)
-        self.bar_title = ElideLabel("yMp3Player", objectName="barTitle")      # v016: 길면 … (잘림 없음)
-        self.bar_sub = ElideLabel("", objectName="barSub")
-        for lb in (self.bar_title, self.bar_sub):
-            metrics.fix(lb, max_w=220)
-            metrics.fix(lb, min_w=40)
-        tv.addStretch(1)
-        tv.addWidget(self.bar_title)
-        tv.addWidget(self.bar_sub)
-        tv.addStretch(1)
-        left.addLayout(tv)
-        left.addWidget(self.b_like)
-        lw = QWidget()
-        lw.setLayout(left)
-        metrics.fix(lw, min_w=190, max_w=320)
-        h.addWidget(lw)
-        # 가운데: 조작 + 파형
-        mid = QVBoxLayout()
-        metrics.spacing(mid, 2)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        self.b_play.setObjectName("playBig")
-        self.b_play.set_colors("on_fill", "on_fill")        # 노랑→주황 채움 위 아이콘
-        for b in (self.b_shuf, self.b_prev, self.b_play, self.b_next, self.b_rep):
-            row.addWidget(b)
-        row.addStretch(1)
-        mid.addLayout(row)
-        srow = QHBoxLayout()
-        self.bar_pos = QLabel("0:00", objectName="barTime")
-        self.bar_dur = QLabel("0:00", objectName="barTime")
-        metrics.fix(self.seek, height=max(24, min(80, int(self.cfg["wave_height"]))))   # v017: 곡 파형 높이 (config wave_height)
-        srow.addWidget(self.bar_pos)
-        srow.addWidget(self.seek, 1)
-        srow.addWidget(self.bar_dur)
-        mid.addLayout(srow)
-        h.addLayout(mid, 1)
-        # 오른쪽: 패널 · A-B · 속도 · 슬립 · 볼륨 · 미니 · 더보기
-        self.b_panel_lyrics = IconButton("lyrics", "panel_lyrics", lambda: self.toggle_panel("lyrics"), checkable=True)
-        self.b_panel_queue = IconButton("queue", "panel_queue", lambda: self.toggle_panel("queue"), checkable=True)
-        right = QHBoxLayout()
-        metrics.spacing(right, 2)
-        def bsep():                                          # v014: 그룹 구분선 [패널] ┃ [재생 도구] ┃ [볼륨] ┃ [창]
-            f = QFrame(objectName="barSep")
-            metrics.fix(f, 1, 22)
-            right.addSpacing(4)
-            right.addWidget(f)
-            right.addSpacing(4)
-        for b in (self.b_panel_lyrics, self.b_panel_queue):
-            right.addWidget(b)
-        bsep()
-        for b in (self.b_ab, self.b_speed, self.b_sleep):
-            right.addWidget(b)
-        bsep()
-        right.addWidget(self.b_mute)
-        right.addWidget(self.vol)
-        bsep()
-        right.addWidget(self.b_miniplayer)
-        right.addWidget(self.b_more)
-        rw = QWidget()
-        rw.setLayout(right)
-        h.addWidget(rw)
-        return bar
-
 
     # ================================================= 공통 API
     def is_simple(self) -> bool:

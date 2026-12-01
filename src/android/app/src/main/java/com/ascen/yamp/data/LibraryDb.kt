@@ -166,7 +166,8 @@ class LibraryDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "libra
     /** 최근 withinS 초 안에 재생한 곡 (라디오에서 제외) */
     fun recentKeys(nowS: Long = now(), withinS: Long = RECENT_PLAYED_S): List<String> {
         val out = ArrayList<String>()
-        readableDatabase.rawQuery("SELECT DISTINCT key FROM plays WHERE started_at>=?", arrayOf((nowS - withinS).toString())).use { c ->
+        // v059 (f86 A1): INDEXED BY plays_time — 통계 없는 DB 에서 plays_key 로 기록 전체를 훑던 것 → 시간 범위만 (결과 집합 같음)
+        readableDatabase.rawQuery("SELECT DISTINCT key FROM plays INDEXED BY plays_time WHERE started_at>=?", arrayOf((nowS - withinS).toString())).use { c ->
             while (c.moveToNext()) out.add(c.getString(0))
         }
         return out
@@ -185,7 +186,7 @@ class LibraryDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "libra
     fun stats(nowS: Long = now()): List<TrackStat> {
         val db = readableDatabase
         val rec = HashMap<String, Int>()
-        db.rawQuery("SELECT key, SUM(completed) FROM plays WHERE started_at>=? GROUP BY key", arrayOf((nowS - RECENT_COMPLETE_S).toString())).use { c ->
+        db.rawQuery("SELECT key, SUM(completed) FROM plays INDEXED BY plays_time WHERE started_at>=? GROUP BY key", arrayOf((nowS - RECENT_COMPLETE_S).toString())).use { c ->
             while (c.moveToNext()) rec[c.getString(0)] = c.getInt(1)
         }
         val tg = HashMap<String, MutableList<String>>()

@@ -192,4 +192,14 @@ SKINS = {
 }
 
 
+# ---- v037 (f65): 테마 가족 30개 (라이트 주황 · 파랑 · 초록 / 다크 검정 · 회색 · 남색 × 5단계) — tools/gen_themes.py 가 만듦
+from .themes_family import FAMILIES, FAMILY_SKINS, NIGHT_PAIRS   # noqa: E402
+
+for _n, (_lab, _dark, _tok, _bands) in FAMILY_SKINS.items():
+    SKINS[_n] = Skin(_n, _lab, _dark, _tok, _bands)
+NIGHT.update({f"{a}{i}": f"{b}{i}" for a, b in NIGHT_PAIRS.items() for i in range(1, 6)})
+FAMILY_NAMES = {key: tuple(f"{key}{i}" for i in range(1, 6)) for key, _lab, _dark in FAMILIES}
+# 한 단계씩 사다리: 기본 단계 + 가족 짝마다 (라이트 1 … 5 → 다크 1 … 5)
+LADDERS = (LEVELS,) + tuple(FAMILY_NAMES[a] + FAMILY_NAMES[b] for a, b in NIGHT_PAIRS.items())
+
 BAND_COLORS = SKINS["neon"].bands       # 예전 이름 (네온 밴드 색)

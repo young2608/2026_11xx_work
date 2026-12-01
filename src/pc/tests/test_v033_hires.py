@@ -121,8 +121,8 @@ def test_no_raw_margins_in_main_layout():
     """주 화면 파일에는 고정 px 여백 · 간격이 남아 있지 않음 (0 은 예외)"""
     import re
     pat = re.compile(r"\.(setContentsMargins\((?!0, 0, 0, 0)(?!m, 0, m, 0)|setSpacing\((?!0\)))")
-    for f in ("app/win_layout.py", "app/win_now.py", "app/win_classic.py", "ui/section.py", "ui/sound_view.py",
-              "ui/folder_view.py", "ui/vis_block.py", "ui/mini_player.py", "ui/quick_find.py"):
+    for f in ("app/win_layout.py", "app/win_playbar.py", "app/win_now.py", "app/win_classic.py", "ui/section.py", "ui/sound_view.py",
+              "ui/folder_view.py", "ui/vis_block.py", "ui/vis_view.py", "ui/mini_player.py", "ui/quick_find.py"):
         src = (ROOT / "src" / "pc" / "yamp" / f).read_text("utf-8")
         bad = [ln for ln in src.splitlines() if pat.search(ln) and "self.setSpacing" not in ln]
         assert not bad, (f, bad)

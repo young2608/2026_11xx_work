@@ -93,11 +93,13 @@ def test_block_bar_style_cycle_and_state(app, tmp_path):
     vb.set_mode("wave")
     vb.set_mode("bars")                                  # 다른 모드에서 오면 모양 그대로
     assert vb.view.bar_style == "round"
-    vb.set_mode("bars")                                  # 스펙트럼에서 또 누르면 다음 모양
+    vb.set_mode("bars")                                  # v042 (f72 V1): 또 눌러도 모양 그대로 (숨은 동작 없앰)
+    assert vb.view.bar_style == "round"
+    vb.set_sub_style("led")                              # 모양은 형태 줄 칩으로
     assert vb.view.bar_style == "led" and cfg["vis_bar_style"] == "led"
     for _ in range(3):
         vb.set_mode("bars")
-    assert vb.view.bar_style == "round"
+    assert vb.view.bar_style == "led"                    # 모드 버튼은 모양을 안 바꿈
     assert "막대 모양" in vb.btns["bars"].toolTip()
     cfg["vis_bar_style"] = "mirror"
     assert VisBlock(cfg).view.bar_style == "mirror"

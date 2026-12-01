@@ -32,8 +32,10 @@ shuffle          = 0
 #   neon (이전 기본) / dark / classic
 #   단계 테마 (vr0.1.0.024): light1~light5 = 라이트 · 라이트+ … 라이트++++ (+ 마다 덜 눈부시게)
 #                            dark1~dark5   = 다크 · 다크+ … 다크++++ (+ 마다 더 어둡게, dark5 = OLED 검정)
+#   테마 가족 (vr0.1.0.037): light_orange1~5 · light_blue1~5 · light_green1~5 = 라이트 주황 · 파랑 · 초록
+#                            dark_black1~5 · dark_gray1~5 · dark_navy1~5       = 다크 검정 · 회색 · 남색
 theme            = sunny
-# Windows 어두운 모드 따라가기 (1 = 어두운 모드일 때 sunny → night_sunny, lightN → darkN, 밝은 테마 → dark)
+# Windows 어두운 모드 따라가기 (1 = 어두운 모드일 때 sunny → night_sunny, lightN → darkN, light_orange/blue/greenN → dark_black/navy/grayN, 밝은 테마 → dark)
 follow_system_dark = 0
 always_on_top    = 0
 spectrum         = 1

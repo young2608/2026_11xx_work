@@ -31,6 +31,7 @@ class LyricsView(QWidget):
     repeatRequested = pyqtSignal(int, int)        # 가사 줄 반복 (블록 시작, 다음 블록 시작)
     editRequested = pyqtSignal()
     pickRequested = pyqtSignal()
+    zoomRequested = pyqtSignal(int)               # v042 (f71 L1): Ctrl+휠 = 글자 크기 (+1 / -1)
 
     def __init__(self, skin: Skin, font_pt: int = 13, parent=None):
         super().__init__(parent)
@@ -152,6 +153,9 @@ class LyricsView(QWidget):
 
     # ---- 입력 ----
     def wheelEvent(self, e):
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.zoomRequested.emit(1 if e.angleDelta().y() > 0 else -1)
+            return
         if not self.ly:
             return
         self._anim.stop()

@@ -129,6 +129,18 @@ class BandSmoother:
         self._hold = [0.0] * n
         self._fall = [0.0] * n
         self.target = [0.0] * n
+        self.attack, self.release, self.gravity = VIS_ATTACK_S, VIS_RELEASE_S, VIS_PEAK_GRAVITY
+        self.hold = VIS_PEAK_HOLD_S
+
+    def set_motion(self, motion):
+        """v042 (f71 M3): 움직임 강도 → 오름 · 내림 τ · 꼭대기 중력 (v043 부터 화면은 set_speed 를 씀 — 호환용)"""
+        from .vis_motion import motion_params
+        _e, _a, self.attack, self.release, self.gravity = motion_params(motion)[:5]
+
+    def set_speed(self, speed):
+        """v043 (f75): 속도 조금 느림 · 보통 · 빠름 → 오름 · 내림 τ · 꼭대기 머묾 · 중력"""
+        from .vis_motion import speed_params
+        self.attack, self.release, self.hold, self.gravity = speed_params(speed)[:4]
 
     def set_target(self, lv):
         lv = list(lv)[: self.n]
@@ -144,20 +156,20 @@ class BandSmoother:
         a0, a1, a2 = VIS_SPATIAL
         t = self.target
         sm = [a0 * t[max(0, i - 1)] + a1 * t[i] + a2 * t[min(n - 1, i + 1)] for i in range(n)]
-        ka = 1.0 - math.exp(-dt / VIS_ATTACK_S)
-        kr = 1.0 - math.exp(-dt / VIS_RELEASE_S)
+        ka = 1.0 - math.exp(-dt / self.attack)
+        kr = 1.0 - math.exp(-dt / self.release)
         for i in range(n):
             cur, want = self.v[i], sm[i]
             cur += (want - cur) * (ka if want > cur else kr)
             self.v[i] = cur
             if cur >= self.peaks[i]:
                 self.peaks[i] = cur
-                self._hold[i] = VIS_PEAK_HOLD_S
+                self._hold[i] = self.hold
                 self._fall[i] = 0.0
             elif self._hold[i] > 0:
                 self._hold[i] = max(0.0, self._hold[i] - dt)
             else:
-                self._fall[i] += VIS_PEAK_GRAVITY * dt
+                self._fall[i] += self.gravity * dt
                 self.peaks[i] = max(cur, self.peaks[i] - self._fall[i] * dt)
         return self.v, self.peaks
 
@@ -166,7 +178,9 @@ class BandSmoother:
         return max(self.v + self.peaks + self.target, default=0.0) <= eps
 
     def reset(self):
+        a = (self.attack, self.release, self.gravity, self.hold)
         self.__init__(self.n)
+        self.attack, self.release, self.gravity, self.hold = a
 
 
 def smooth_curve(vals, x0: float, x1: float) -> list[tuple[float, float, float, float, float, float]]:
@@ -255,3 +269,4 @@ class GramHistory:
     def clear(self):
         self._head = 0
         self.size = 0
+

@@ -18,6 +18,7 @@ class LyricsEditorDialog(QDialog):
     """A1 가사 편집기: 왼쪽 텍스트, 오른쪽 싱크 줄. 재생 중 F9(또는 '찍기') = 현재 줄에 시각 → 다음 줄"""
 
     def __init__(self, ctrl, parent=None):
+        """v058 (f85 R1): 51줄 → 도구 줄 (_build_tools) · 연결 (_connect) — 만드는 순서 같음"""
         super().__init__(parent)
         self.ctrl = ctrl
         self.setWindowTitle("가사 편집기 — F9: 시각 찍기, Alt+←/→: ±0.1초, 줄 더블클릭: 그 위치로")
@@ -33,6 +34,14 @@ class LyricsEditorDialog(QDialog):
         sp.addWidget(self.text)
         sp.addWidget(self.list)
         v.addWidget(sp, 1)
+        btns = self._build_tools(v)
+        self._connect(ctrl, *btns)
+        self._t = QTimer(self, interval=100, timeout=self._update_pos)
+        self._t.start()
+        self._refresh()
+
+    def _build_tools(self, v):
+        """지금 위치 · 재생 · 찍기 · ±0.1초 · 지우기 줄 + 저장/취소 (음악 폴더 .lrc)"""
         row = QHBoxLayout()
         self.pos = QLabel()
         b_stamp = IconButton("stamp", "ed_stamp")
@@ -52,6 +61,9 @@ class LyricsEditorDialog(QDialog):
         h.addStretch(1)
         h.addWidget(bb)
         v.addLayout(h)
+        return b_stamp, b_m, b_p, b_clear, b_play, bb
+
+    def _connect(self, ctrl, b_stamp, b_m, b_p, b_clear, b_play, bb):
         b_stamp.clicked.connect(self.stamp)
         b_m.clicked.connect(lambda: self._nudge(-100))
         b_p.clicked.connect(lambda: self._nudge(100))
@@ -65,9 +77,6 @@ class LyricsEditorDialog(QDialog):
         self.list.itemDoubleClicked.connect(self._seek_line)
         bb.accepted.connect(self._save)
         bb.rejected.connect(self.reject)
-        self._t = QTimer(self, interval=100, timeout=self._update_pos)
-        self._t.start()
-        self._refresh()
 
     def _text_changed(self):
         self.ed.set_text(self.text.toPlainText())

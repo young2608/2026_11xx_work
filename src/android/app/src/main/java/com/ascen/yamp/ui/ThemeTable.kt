@@ -42,7 +42,7 @@ object ThemeTable {
         // vr0.1.0.012 (f23): 상단 바 시세 — 상승(빨강) · 하락(파랑) 글자 · 가격 바뀔 때 반짝 바탕
         "rise", "fall", "flash_rise", "flash_fall")
 
-    /** 18 테마 (메뉴 순서: 8 + 라이트 5단계 + 다크 5단계, v024) — testdata/themes.txt 에서 생성 */
+    /** 48 테마 (메뉴 순서: 8 + 라이트 5단계 + 다크 5단계 (v024) + 테마 가족 6 × 5단계 (v037)) — testdata/themes.txt 와 같음 */
     val THEMES: List<ThemeDef> = listOf(
         ThemeDef(
             "sunny", "써니", false,
@@ -657,7 +657,7 @@ object ThemeTable {
             ),
             listOf("#E0E3FF", "#CDD2FF", "#BAC1FF", "#A8B0FF", "#97A0FF", "#8791FA", "#7A84F2", "#6E78E8", "#636DDC", "#5862CE", "#4E57BF"),
         ),
-    )
+    ) + ThemeFamilies.LIST   // v037 (f65): + 테마 가족 30 (라이트 주황 · 파랑 · 초록 / 다크 검정 · 회색 · 남색 × 5단계, 자동 생성)
 
     private val BY_NAME = THEMES.associateBy { it.name }
 
@@ -669,7 +669,7 @@ object ThemeTable {
 
     /**
      * 실제로 쓸 테마 (D3): 어두운 모드 따라가기가 켜져 있고 기기가 어두운 모드면
-     *   밝은 테마 → 짝 테마 (써니 → 나이트 써니, 라이트 n단계 → 다크 n단계, 나머지 밝은 테마 → 다크 블루). 어두운 테마는 그대로
+     *   밝은 테마 → 짝 테마 (써니 → 나이트 써니, 라이트 n단계 → 다크 n단계, 라이트 주황/파랑/초록 n → 다크 검정/남색/회색 n, 나머지 밝은 테마 → 다크 블루). 어두운 테마는 그대로
      */
     fun effective(name: String, followSystemDark: Boolean, systemDark: Boolean): String {
         val t = of(name)
@@ -677,8 +677,9 @@ object ThemeTable {
         return NIGHT[t.name] ?: "dark"
     }
 
-    /** 어두운 모드 짝 (v024: 라이트 n단계 → 다크 n단계, 써니 → 나이트 써니, 나머지 밝은 테마 → 다크 블루) */
-    val NIGHT: Map<String, String> = mapOf(DEFAULT to "night_sunny") + (1..5).associate { "light$it" to "dark$it" }
+    /** 어두운 모드 짝 (v024: 라이트 n단계 → 다크 n단계, 써니 → 나이트 써니, v037: 라이트 주황/파랑/초록 n → 다크 검정/남색/회색 n, 나머지 밝은 테마 → 다크 블루) */
+    val NIGHT: Map<String, String> = mapOf(DEFAULT to "night_sunny") + (1..5).associate { "light$it" to "dark$it" } +
+        ThemeFamilies.NIGHT_PAIRS.flatMap { (a, b) -> (1..5).map { "$a$it" to "$b$it" } }   // v037: 라이트 주황 → 다크 검정 · 파랑 → 남색 · 초록 → 회색
 
     /** D2 결과: theme = 저장할 이름, toast = 보여 줄 알림 (없으면 null) */
     data class Migration(val theme: String, val toast: String?)

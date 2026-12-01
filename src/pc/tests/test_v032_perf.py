@@ -216,15 +216,17 @@ def test_path_name_stem_same_as_pathlib():
     import ntpath
     from yamp.data.track import Track, path_name, path_stem
     from yamp.data.scan import sort_tracks
-    posix = ["/m/a.mp3", "/m/.h", "/m/a.", "rel/b.c.ogg", "/m/x/", "트랙 01.m4a", "/m/01 - t (live).flac"]
+    from yamp.data.track import _stem_of
+    # v034 (f62 T2): Python 3.14 는 'a.' 의 stem 이 'a' (3.13 까지 'a.') — path_stem 은 실행 중인 파이썬 규칙을 따름
+    posix = ["/m/a.mp3", "/m/.h", "/m/a.", "rel/b.c.ogg", "/m/x/", "트랙 01.m4a", "/m/01 - t (live).flac",
+             "/m/a..", "/m/..a", "/m/a.b.", "/m/...", "/m/a. ", "/m/a ."]
     for c in posix if os.sep == "/" else []:
         assert path_name(c) == PurePosixPath(c).name and path_stem(c) == PurePosixPath(c).stem, c
     win = ["C:\\Music\\a.mp3", "C:/Music/b.c.flac", "D:\\x\\.hidden", "\\\\srv\\share\\01 - t.mp3", "C:song.mp3",
            "D:\\x\\a.", "D:\\x\\y\\", "D:/x/트랙 01.m4a"]
     for c in win:                                            # Windows 규칙: ntpath + 두 구분자 (track.path_name 과 같은 식)
         n = ntpath.basename(c.rstrip("/\\"))
-        i = n.rfind(".")
-        st = n[:i] if 0 < i < len(n) - 1 else n
+        st = _stem_of(n)
         assert n == PureWindowsPath(c).name and st == PureWindowsPath(c).stem, c
     ts = [Track(f"/Music/A{i % 7}/{random.Random(i).randint(0, 999):03d} song.{['mp3', 'flac'][i % 2]}", cue_no=i % 3)
           for i in range(300)]
@@ -278,7 +280,7 @@ def test_scan_on_own_pool_and_stops(tmp_path, app):
     lib.close()
     import inspect
     from yamp.app import controller, ctl_library
-    assert "_scan_jobs" in inspect.getsource(controller.Controller.__init__)
+    assert "_scan_jobs" in inspect.getsource(controller.Controller._init_jobs)       # v036 (f64 R1): __init__ 을 단계별로 나눔
     src = inspect.getsource(ctl_library.LibraryMixin.scan_library)
     assert "_scan_jobs" in src and "stop=stop" in src and "self._closed" in src
     assert "_scan_jobs.waitForDone" in inspect.getsource(controller.Controller.shutdown)
@@ -293,7 +295,7 @@ def test_android_perf_sources():
     assert "cThrSafe" in dsp and "envC <= cThrSafe" in dsp
     fx = (ANDROID / "playback" / "Fx.kt").read_text("utf-8")
     assert "= hypot(" not in fx and "import kotlin.math.hypot" not in fx and "sqrt(re * re + im * im)" in fx
-    pp = (ANDROID / "ui" / "PlayerParts.kt").read_text("utf-8")
+    pp = (ANDROID / "ui" / "Spectrum.kt").read_text("utf-8")                     # v058 (f85 A1): PlayerParts.kt 에서 나눔
     assert "delay(SPECTRUM_GAP_MS)" in pp and "SPECTRUM_GAP_MS = 12L" in pp
     t = (ANDROID.parents[4] / "test" / "java" / "com" / "ascen" / "yamp" / "domain" / "DspTest.kt").read_text("utf-8")
     assert "compressorFastPathBitIdentical" in t

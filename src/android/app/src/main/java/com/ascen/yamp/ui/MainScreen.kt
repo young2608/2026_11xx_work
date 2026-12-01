@@ -69,7 +69,7 @@ fun MainScreen(
     onAddFolder: () -> Unit = {},
     onRefreshFolders: () -> Unit = {},
 ) {
-    // vr0.1.0.011 (f19 D3): 기기 어두운 모드 따라가기 — 켜져 있고 어두우면 짝 테마 (써니 → 나이트 써니, 밝은 테마 → 다크 블루)
+    // vr0.1.0.011 (f19 D3): 기기 어두운 모드 따라가기 — 켜져 있고 어두우면 짝 테마 (써니 → 나이트 써니, 라이트/가족 n → 다크 짝 n (ThemeTable.NIGHT), 나머지 밝은 테마 → 다크 블루)
     val skin = skinOf(ThemeTable.effective(vm.theme, vm.followSystemDark, isSystemInDarkTheme()))
     SystemBars(skin)
     YampTheme(skin) {
@@ -101,7 +101,7 @@ fun MainScreen(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp))
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp)) {
                     when (nav) {
-                        NAV_PLAY -> PlayScreen(vm, onOpenLyrics = { go(NAV_LIST, SUB_LYRICS) })
+                        NAV_PLAY -> PlayScreen(vm, onOpenLyrics = { go(NAV_LIST, SUB_LYRICS) }, onSpectrum = onSpectrum)
                         1 -> SoundScreen(vm)
                         2 -> FolderScreen(vm, onAddFolder, onRefreshFolders)
                         3 -> RecommendScreen(vm)

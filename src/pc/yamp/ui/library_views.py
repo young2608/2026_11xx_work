@@ -26,10 +26,30 @@ class LibraryView(QWidget):
     addFolderRequested = pyqtSignal()
 
     def __init__(self, ctrl, parent=None):
+        """v058 (f85 R1): 57줄 → 위 도구 줄 (_build_top) · 목록/격자 (_build_views) — 만드는 순서 같음"""
         super().__init__(parent)
         self.ctrl = ctrl
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
+        v.addLayout(self._build_top(ctrl))
+        v.addWidget(self._build_views(ctrl), 1)
+        side = int(ctrl.cfg["grid_size"] or 120)
+        self.size.setValue(side)
+        self.grid.set_side(side)
+        self.size.valueChanged.connect(self._on_size)
+        self.count = QLabel()
+        v.addWidget(self.count)
+        # v018 (f33 P1): 검색은 입력이 멈추면(250ms) 한 번 · DB 행은 캐시 · 안 보일 때 바뀌면 보일 때 한 번
+        self._rows_cache = None                 # [(행 dict, 검색용 소문자 문자열)] — libraryChanged 때 비움
+        self._dirty = False
+        self._search_t = QTimer(self, singleShot=True, interval=SEARCH_DELAY_MS, timeout=self.reload)
+        self.group.currentIndexChanged.connect(self._fresh_reload)
+        self.search.textChanged.connect(lambda _t: self._search_t.start())
+        ctrl.libraryChanged.connect(self._on_library_changed)
+        self.set_view(str(ctrl.cfg["lib_view"] or "tree"))
+
+    def _build_top(self, ctrl):
+        """묶기 · 검색 · 목록/격자 · 표지 크기 · 스마트 · 폴더 추가 · 다시 읽기"""
         top = QHBoxLayout()
         self.group = QComboBox()
         for k, label in self.GROUPS:
@@ -54,7 +74,10 @@ class LibraryView(QWidget):
         for w in (self.group, self.search, self.b_tree, self.b_grid, self.size, self.b_smart, b_add, b_scan):
             top.addWidget(w)
         top.setStretch(1, 1)
-        v.addLayout(top)
+        return top
+
+    def _build_views(self, ctrl):
+        """가운데: 목록(트리) ⇄ 앨범 격자"""
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.itemDoubleClicked.connect(self._dbl)
@@ -67,21 +90,7 @@ class LibraryView(QWidget):
         self.stack = QStackedWidget()
         self.stack.addWidget(self.tree)
         self.stack.addWidget(self.grid)
-        v.addWidget(self.stack, 1)
-        side = int(ctrl.cfg["grid_size"] or 120)
-        self.size.setValue(side)
-        self.grid.set_side(side)
-        self.size.valueChanged.connect(self._on_size)
-        self.count = QLabel()
-        v.addWidget(self.count)
-        # v018 (f33 P1): 검색은 입력이 멈추면(250ms) 한 번 · DB 행은 캐시 · 안 보일 때 바뀌면 보일 때 한 번
-        self._rows_cache = None                 # [(행 dict, 검색용 소문자 문자열)] — libraryChanged 때 비움
-        self._dirty = False
-        self._search_t = QTimer(self, singleShot=True, interval=SEARCH_DELAY_MS, timeout=self.reload)
-        self.group.currentIndexChanged.connect(self._fresh_reload)
-        self.search.textChanged.connect(lambda _t: self._search_t.start())
-        ctrl.libraryChanged.connect(self._on_library_changed)
-        self.set_view(str(ctrl.cfg["lib_view"] or "tree"))
+        return self.stack
 
     def set_view(self, mode: str):
         """tree = 가수·앨범·장르·폴더 목록 / grid = 앨범 표지 격자 (W10)"""

@@ -6,6 +6,7 @@
   python main.py --alsong-test "곡.mp3"     (= --lyrics-test)
   python main.py --ticker-test [KRW-XRP]    업비트 시세 1회 조회 (상단 바 진단, v012)
   python main.py --lrclib-test "아티스트" "제목"
+  python main.py --selftest 결과.json       모듈 · 버전 자체 검사 (창 없음, v044 — build.sh 가 exe 로 부름)
 """
 import sys
 
@@ -61,6 +62,9 @@ def main():
         return _lrclib_test(args[1], args[2])
     if args[:1] == ["--ticker-test"]:
         return _ticker_test(args[1] if len(args) > 1 else "KRW-XRP")
+    if args[:1] == ["--selftest"]:
+        from yamp.app.selftest import run
+        return run(args[1] if len(args) > 1 else "selftest.json")
     if args[:1] in (["--version"], ["-V"]):
         print(title_label())
         return 0
@@ -79,10 +83,16 @@ def main():
     argv = list(sys.argv)
     if "-platform" not in argv:
         argv[1:1] = skinmod.qt_platform_args(str(cfg["font_engine"]))
+    from yamp.winplat.com_sta import apartment_name
+    apt0 = apartment_name()            # v049 (f80 R1): COM 아파트 (작업 표시줄 0x80004002 원인 확인용, 비Windows = '-')
     app = QApplication(argv)
     app.setApplicationName("yMp3Player")
     logger.setup(cfg)                  # log/NN__YYYY__MMDD.txt rotation
+    apt1 = apartment_name()
     w = MainWindow(cfg)
+    if apt0 != "-":
+        import logging
+        logging.getLogger("yamp.win").info("COM 아파트: 시작 %s · QApplication 뒤 %s · 창 만든 뒤 %s", apt0, apt1, apartment_name())
     w.ctrl.restore_session()
     files = [a for a in args if not a.startswith("-")]
     if files:

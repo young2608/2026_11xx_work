@@ -33,7 +33,10 @@ CREATE TABLE IF NOT EXISTS folders(path TEXT PRIMARY KEY, pinned INTEGER DEFAULT
 # vr0.1.0.006 추가 열 (기존 DB 는 ALTER TABLE 로 추가)
 EXTRA_COLS = (("cue_no", "INTEGER DEFAULT 0"), ("start_ms", "INTEGER DEFAULT 0"), ("end_ms", "INTEGER DEFAULT -1"),
               ("cue_path", "TEXT DEFAULT ''"), ("codec", "TEXT DEFAULT ''"), ("bits", "INTEGER DEFAULT 0"),
-              ("samplerate", "INTEGER DEFAULT 0"))
+              ("samplerate", "INTEGER DEFAULT 0"),
+              # v059 (f86 T1): 재생 목록 태그 캐시 — 마지막으로 파일을 읽었을 때의 수정 시각(ns) · 크기 · 길이(초, 소수 그대로).
+              #   fmtime = 0 이면 캐시 없음 (태그 작업 말고 다른 곳에서 저장하면 0 으로 되돌림)
+              ("fmtime", "INTEGER DEFAULT 0"), ("fsize", "INTEGER DEFAULT -1"), ("dur_s", "REAL DEFAULT 0"))
 
 
 # 장시간 운용 (vr0.1.0.007): 재생 기록 표가 끝없이 커지지 않게
@@ -41,6 +44,9 @@ PLAYS_KEEP_DAYS = 730        # 2년 지난 기록은 정리
 PLAYS_MAX_ROWS = 100_000     # 그래도 많으면 오래된 것부터
 CO_PAIRS_RECENT = 20_000     # '같이 들은 곡' 계산은 최근 기록만
 WAL_LIMIT_BYTES = 4 * 1024 * 1024   # v020 (f40 L1): WAL 파일 최대 유지 크기 (없으면 한 번 커진 -wal 파일이 그대로 남음)
+# v059 (f86 L1): stats() 가 읽는 열 (TrackStat 순서) — SELECT * 는 rowid 순, 이 문장도 같은 표 · 같은 순서
+STATS_SQL = ("SELECT key, artist, album, genre, folder, liked, rating, play_count, skip_count, last_played, added_at "
+             "FROM tracks")
 
 
 def is_network_path(path: str) -> bool:
@@ -164,16 +170,18 @@ class Library:
 
     # ---------------------------------------------------------- 곡
     def upsert(self, path: str, title="", artist="", album="", genre="", year="", duration_s=0.0, now=None,
-               uid=None, cue=(0, 0, -1, ""), codec="", bits=0, sr=0):
-        """uid: CUE 트랙이면 'path|cue:n' (키), cue = (번호, 시작ms, 끝ms, cue 경로)"""
+               uid=None, cue=(0, 0, -1, ""), codec="", bits=0, sr=0, fstat=None):
+        """uid: CUE 트랙이면 'path|cue:n' (키), cue = (번호, 시작ms, 끝ms, cue 경로)
+        fstat (v059 f86 T1): (수정 시각 ns, 크기) — 방금 이 파일에서 read_tags 로 읽은 값일 때만 (태그 작업). 없으면 캐시 지움"""
         k = track_key(uid or path)
         now = int(now or time.time())
         cno, cs, ce, cp = cue
+        fm, fz = (int(fstat[0]), int(fstat[1])) if fstat else (0, -1)
         with self._lock:
             self.db.execute(
                 """INSERT INTO tracks(key, path, title, artist, album, genre, year, folder, duration_ms, added_at,
-                                      cue_no, start_ms, end_ms, cue_path, codec, bits, samplerate)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                      cue_no, start_ms, end_ms, cue_path, codec, bits, samplerate, fmtime, fsize, dur_s)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(key) DO UPDATE SET path=excluded.path, title=excluded.title, artist=excluded.artist,
                    album=excluded.album, folder=excluded.folder,
                    genre=CASE WHEN excluded.genre<>'' THEN excluded.genre ELSE genre END,
@@ -182,13 +190,24 @@ class Library:
                    cue_no=excluded.cue_no, start_ms=excluded.start_ms, end_ms=excluded.end_ms, cue_path=excluded.cue_path,
                    codec=CASE WHEN excluded.codec<>'' THEN excluded.codec ELSE codec END,
                    bits=CASE WHEN excluded.bits>0 THEN excluded.bits ELSE bits END,
-                   samplerate=CASE WHEN excluded.samplerate>0 THEN excluded.samplerate ELSE samplerate END""",
+                   samplerate=CASE WHEN excluded.samplerate>0 THEN excluded.samplerate ELSE samplerate END,
+                   fmtime=excluded.fmtime, fsize=excluded.fsize, dur_s=excluded.dur_s""",
                 (k, path, title, artist, album, genre, year, os.path.dirname(path), int(duration_s * 1000), now,
-                 int(cno), int(cs), int(ce), cp, codec, int(bits or 0), int(sr or 0)))
+                 int(cno), int(cs), int(ce), cp, codec, int(bits or 0), int(sr or 0), fm, fz, float(duration_s or 0.0)))
             self._commit()
         return k
 
     # ---------------------------------------------------------- 폴더 (F8 고정 · 마지막 재생)
+    def cached_tags(self, path: str, fstat):
+        """v059 (f86 T1): 재생 목록 태그 캐시 — 파일 수정 시각(ns) · 크기가 마지막 읽을 때와 같으면 (제목, 가수, 앨범, 길이 초).
+        다르거나 기록이 없으면 None → 파일에서 다시 읽음"""
+        with self._lock:
+            r = self.db.execute("SELECT title, artist, album, dur_s, fmtime, fsize FROM tracks WHERE key=?",
+                                (track_key(path),)).fetchone()
+        if r is None or not r[4] or r[4] != int(fstat[0]) or r[5] != int(fstat[1]):
+            return None
+        return r[0] or "", r[1] or "", r[2] or "", float(r[3] or 0.0)
+
     def pin_folder(self, path, pinned: bool):
         with self._lock:
             self.db.execute("INSERT INTO folders(path, pinned) VALUES(?,?) ON CONFLICT(path) DO UPDATE SET pinned=excluded.pinned",
@@ -215,8 +234,13 @@ class Library:
         return dict(r) if r else None
 
     def all_tracks(self) -> list[dict]:
+        """v059 (f86 L3): 튜플 행 + 열 이름 zip (전: sqlite3.Row → dict 변환이 곡마다 느림). 키 · 값 · 순서 같음"""
         with self._lock:
-            return [dict(r) for r in self.db.execute("SELECT * FROM tracks ORDER BY artist, album, title")]
+            cur = self.db.cursor()
+            cur.row_factory = None
+            cur.execute("SELECT * FROM tracks ORDER BY artist, album, title")
+            cols = [d[0] for d in cur.description]
+            return [dict(zip(cols, r)) for r in cur]
 
     def remove_missing(self, stop=None) -> int:
         """없어진 파일의 곡을 지움. stop (v032 f60 P7): 참이 되면 (앱 종료) 중간에 그만두고 아무것도 지우지 않음"""
@@ -289,7 +313,10 @@ class Library:
 
     def recent_keys(self, now, within_s=3600) -> list[str]:
         with self._lock:
-            return [r[0] for r in self.db.execute("SELECT DISTINCT key FROM plays WHERE started_at>=?", (int(now) - within_s,))]
+            # v059 (f86 L2): INDEXED BY plays_time — 통계(ANALYZE) 없는 DB 에서 SQLite 가 plays_key 로 기록 전체를 훑었음
+            #   (6만 기록 = 20 ms → 범위 조회 0.1 ms). 결과 집합 같음 (호출하는 곳은 집합으로만 씀)
+            return [r[0] for r in self.db.execute("SELECT DISTINCT key FROM plays INDEXED BY plays_time WHERE started_at>=?",
+                                                  (int(now) - within_s,))]
 
     def co_pairs(self) -> dict:
         """같은 세션에서 연달아 들은 곡 쌍 → 횟수"""
@@ -306,18 +333,22 @@ class Library:
         return out
 
     def stats(self, now=None) -> list[TrackStat]:
+        """v059 (f86 L1): 필요한 열만 · 튜플 행 (전: SELECT * + sqlite3.Row 이름 조회 14번/곡 — 2만 곡 116 ms → 약 45 ms) ·
+        최근 30일 완청 = plays_time 범위 조회 (L2). 값 · 순서 같음"""
         now = int(now or time.time())
         with self._lock:
             rec = {r[0]: r[1] for r in self.db.execute(
-                "SELECT key, SUM(completed) FROM plays WHERE started_at>=? GROUP BY key", (now - 30 * 86400,))}
+                "SELECT key, SUM(completed) FROM plays INDEXED BY plays_time WHERE started_at>=? GROUP BY key",
+                (now - 30 * 86400,))}
             tg = {}
             for k, t in self.db.execute("SELECT key, tag FROM tags"):
                 tg.setdefault(k, []).append(t)
-            rows = self.db.execute("SELECT * FROM tracks").fetchall()
-        return [TrackStat(r["key"], r["artist"] or "", r["album"] or "", r["genre"] or "", r["folder"] or "",
-                          bool(r["liked"]), r["rating"] or 0, r["play_count"] or 0, r["skip_count"] or 0,
-                          r["last_played"] or 0, r["added_at"] or 0, int(rec.get(r["key"], 0) or 0),
-                          tuple(tg.get(r["key"], ()))) for r in rows]
+            cur = self.db.cursor()
+            cur.row_factory = None                                 # 튜플 (이 커서만, 연결의 Row 설정은 그대로)
+            rows = cur.execute(STATS_SQL).fetchall()
+        rg, tgg = rec.get, tg.get
+        return [TrackStat(k, ar or "", al or "", ge or "", fo or "", bool(li), ra or 0, pc or 0, sc or 0, lp or 0, ad or 0,
+                          int(rg(k, 0) or 0), tuple(tgg(k, ()))) for k, ar, al, ge, fo, li, ra, pc, sc, lp, ad in rows]
 
     # ---------------------------------------------------------- 폴더 스캔
     def scan(self, folders, read_tags, stop=lambda: False) -> int:

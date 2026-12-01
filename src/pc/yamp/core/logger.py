@@ -59,14 +59,27 @@ class RingFileHandler(logging.Handler):
             m = _NAME_RE.match(n)
             if m:
                 p = os.path.join(self.log_dir, n)
-                files.append((os.path.getmtime(p), int(m.group(1)), n, p))
+                files.append((os.stat(p).st_mtime_ns, int(m.group(1)), n, p))
         return sorted(files)
+
+    def _latest(self, files):
+        """가장 최근 파일. v037 (f65 B1): 수정 시각이 같은 파일이 여럿이면(Windows 는 빨리 연달아 쓰면 같게 나옴)
+        번호 순환의 끝 = '다음 번호가 같은 시각 묶음에 없는' 파일 (예: 06 · 07 · 00 이 같으면 00).
+        전: 시각이 같으면 번호가 큰 07 을 골라, 다시 시작할 때 00 다음이 아닌 07 에 이어 쓰거나 최신 00 을 지울 수 있었음"""
+        top = files[-1][0]
+        tied = [f for f in files if f[0] == top]
+        if len(tied) > 1:
+            ids = {f[1] for f in tied}
+            ends = [f for f in tied if (f[1] + 1) % self.max_files not in ids]
+            if len(ends) == 1:
+                return ends[0]
+        return files[-1]
 
     def _open_initial(self):
         today = self._today()
         files = self._scan()
         if files:
-            _, idx, name, path = files[-1]
+            _, idx, name, path = self._latest(files)
             if name == self.file_name(idx, today) and os.path.getsize(path) < self.max_bytes \
                     and idx < self.max_files:
                 self._idx, self._day = idx, today

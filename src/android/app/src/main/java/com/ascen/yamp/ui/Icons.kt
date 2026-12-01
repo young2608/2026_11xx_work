@@ -193,6 +193,15 @@ object YIcons {
     val chevronDown: ImageVector = icon("chevronDown") { line { moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f) } }
     val chevronUp: ImageVector = icon("chevronUp") { line { moveTo(6f, 15f); lineTo(12f, 9f); lineTo(18f, 15f) } }
     val chevronRight: ImageVector = icon("chevronRight") { line { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) } }
+    /** v042 (f71 B): 카드 최대 (네 모서리 바깥) · 돌아가기 (네 모서리 안쪽) — PC icon_paths maximize / restore 와 같은 모양 */
+    val maximize: ImageVector = icon("maximize") { line {
+        moveTo(10f, 4f); lineTo(4f, 4f); lineTo(4f, 10f); moveTo(14f, 4f); lineTo(20f, 4f); lineTo(20f, 10f)
+        moveTo(10f, 20f); lineTo(4f, 20f); lineTo(4f, 14f); moveTo(14f, 20f); lineTo(20f, 20f); lineTo(20f, 14f)
+    } }
+    val restore: ImageVector = icon("restore") { line {
+        moveTo(5f, 10f); lineTo(10f, 10f); lineTo(10f, 5f); moveTo(19f, 10f); lineTo(14f, 10f); lineTo(14f, 5f)
+        moveTo(5f, 14f); lineTo(10f, 14f); lineTo(10f, 19f); moveTo(19f, 14f); lineTo(14f, 14f); lineTo(14f, 19f)
+    } }
     val close: ImageVector = icon("close") { line { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) } }
     val check: ImageVector = icon("check") { line { moveTo(5f, 12.5f); lineTo(10f, 17f); lineTo(19f, 7f) } }
 

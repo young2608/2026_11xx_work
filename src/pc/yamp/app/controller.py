@@ -10,7 +10,7 @@
 """
 import logging
 
-from PyQt6.QtCore import QObject, QThreadPool, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from ..audio.mpv_engine import create_engine
 from ..audio.visualizer import SpectrumAnalyzer
@@ -19,6 +19,7 @@ from ..data.tags import TagInfo
 from ..data.library import Library
 from ..data.recorder import PlayRecorder
 from ..lyrics.service import LyricsService
+from ..core.bg import serial_pool
 from .jobs import JobEmitter, TagEmitter
 from .ctl_playback import PlaybackMixin
 from .ctl_lyrics import LyricsMixin
@@ -56,6 +57,7 @@ class Controller(PlaybackMixin, LyricsMixin, QueueMixin, EffectsMixin, LibraryMi
     soundChanged = pyqtSignal()
 
     def __init__(self, cfg, parent=None):
+        """v036 (f64 R1): 63줄 → 상태 · 엔진 연결 · 작업 줄 · 타이머 4단계 (만드는 순서 · 연결 같음)"""
         super().__init__(parent)
         self.cfg = cfg
         self.pl = Playlist()
@@ -63,6 +65,12 @@ class Controller(PlaybackMixin, LyricsMixin, QueueMixin, EffectsMixin, LibraryMi
         self.backend_message = msg
         self.library = Library(cfg.data_dir / "library.db")
         self.recorder = PlayRecorder()
+        self._init_state()
+        self._init_engine()
+        self._init_jobs()
+        self._init_timers()
+
+    def _init_state(self):
         self.queue: list[Track] = []              # 다음에 재생할 곡 (B5)
         self.ab = None                            # (a_ms, b_ms) 구간 반복 (A5)
         self._ab_a = None
@@ -71,17 +79,18 @@ class Controller(PlaybackMixin, LyricsMixin, QueueMixin, EffectsMixin, LibraryMi
         self._ended_flag = False
         self._cue_end_fired = False
         self.spectrum = SpectrumAnalyzer(self)
-        self.lyrics = LyricsService(cfg, cfg.data_dir / "lyrics", self)
+        self.lyrics = LyricsService(self.cfg, self.cfg.data_dir / "lyrics", self)
         self.tag_info = TagInfo()
         self.cur_lyrics = None
         self._errors = 0
         self._tag_gen = [0]
         self._tag_em = TagEmitter()
         self._tag_em.progress.connect(self.tagsUpdated)
-        self._pool = QThreadPool(self)
-        self._pool.setMaxThreadCount(1)
+        self._pool = serial_pool(self)
 
-        e = self.engine
+    def _init_engine(self):
+        """엔진 시그널 연결 · 설정값(볼륨 · 속도 · 음정 · 사운드 · 무음 건너뛰기) 적용"""
+        e, cfg = self.engine, self.cfg
         e.set_muted(bool(cfg["muted"]))
         e.set_volume(int(cfg["volume"]))
         e.stateChanged.connect(self._on_state)
@@ -95,19 +104,22 @@ class Controller(PlaybackMixin, LyricsMixin, QueueMixin, EffectsMixin, LibraryMi
         self.sound = self._load_sound()
         e.set_sound(self.sound)
         e.set_skip_silence(bool(cfg["skip_silence"]))
+
+    def _init_jobs(self):
+        """백그라운드 작업 줄 · 결과 시그널 연결"""
         self._jem = JobEmitter()
-        self._jobs = QThreadPool(self)
-        self._jobs.setMaxThreadCount(1)
+        self._jobs = serial_pool(self)
         # v032 (f60 P7): 라이브러리 폴더 스캔은 따로 (첫 스캔 = 새 곡마다 태그 읽기 → 수천 곡이면 수 분.
         #   전에는 같은 작업 줄(_jobs)이라 그동안 추천 홈 · 하루 정리 · 스마트 목록 작업이 스캔이 끝날 때까지 기다렸음)
-        self._scan_jobs = QThreadPool(self)
-        self._scan_jobs.setMaxThreadCount(1)
+        self._scan_jobs = serial_pool(self)
         self._home_cb = None
         self._jem.done.connect(self._on_job_done)
         self.spectrum.levels.connect(self.levels)
         self.spectrum.frame.connect(self.visFrame)
         self.lyrics.found.connect(self._on_lyrics)
         self.lyrics.searching.connect(self.lyricsStatus)
+
+    def _init_timers(self):
         # 가사·LCD 를 부드럽게: 재생 중 50ms 폴링 (창이 숨겨지면 화면 갱신 시그널만 줄임 — set_ui_active)
         self._tick = QTimer(self, interval=TICK_MS, timeout=self._on_tick)
         self.ui_active = True

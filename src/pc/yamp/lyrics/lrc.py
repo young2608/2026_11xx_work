@@ -77,61 +77,72 @@ def _frac_ms(frac: str | None) -> int:
     return int(frac.ljust(3, "0")[:3])
 
 
+def _stamps(line: str) -> tuple[list[int], int]:
+    """줄 앞의 [mm:ss.xx] 여러 개 → (ms 목록, 본문 시작 위치)"""
+    pos = 0
+    stamps = []
+    while True:
+        m = TS_RE.match(line, pos)
+        if not m:
+            break
+        mm, ss, fr = m.group(1), m.group(2), m.group(3)
+        stamps.append(int(mm) * 60000 + int(ss) * 1000 + _frac_ms(fr))
+        pos = m.end()
+    return stamps, pos
+
+
 def parse(text: str, source: str = "") -> Lyrics:
-    text = (text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("﻿")
+    """v058 (f85 R1): 55줄 → 시각 읽기 (_stamps) · 싱크 블록 (_timed_blocks) · 일반 가사 (_plain_blocks) — 결과 같음"""
+    text = (text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
     meta: dict = {}
     timed: list[tuple[int, int, str]] = []   # (t, 입력순서, 텍스트)
     plain: list[str] = []
-    seq = 0
     for raw in text.split("\n"):
         line = raw.strip()
         if not line:
             plain.append("")
             continue
-        pos = 0
-        stamps = []
-        while True:
-            m = TS_RE.match(line, pos)
-            if not m:
-                break
-            mm, ss, fr = m.group(1), m.group(2), m.group(3)
-            stamps.append(int(mm) * 60000 + int(ss) * 1000 + _frac_ms(fr))
-            pos = m.end()
+        stamps, pos = _stamps(line)
         if stamps:
             body = _strip_words(line[pos:].strip())
-            for t in stamps:
-                timed.append((t, seq, body))
-                seq += 1
+            n = len(timed)                                     # 입력 순서 = 지금까지 넣은 수 (같은 시각 정렬 기준)
+            timed.extend([(t, n + i, body) for i, t in enumerate(stamps)])
             continue
         mm = META_RE.match(line)
         if mm and not TS_RE.match(line):
             meta[mm.group(1).lower()] = mm.group(2).strip()
             continue
         plain.append(_strip_words(line))
-
     if timed:
-        try:
-            off = int(str(meta.get("offset", "0")).replace("+", ""))
-        except ValueError:
-            off = 0
-        timed.sort(key=lambda x: (x[0], x[1]))
-        blocks: list[Block] = []
-        for t, _, body in timed:
-            t = max(0, t - off)
-            if blocks and blocks[-1].t_ms == t:
-                if body:
-                    blocks[-1].lines.append(body)
-            else:
-                blocks.append(Block(t, [body] if body else []))
-        # 빈 블록(간주 표시)은 유지하되 내용 없는 연속 블록은 정리
-        return Lyrics(blocks, True, source, meta)
+        return Lyrics(_timed_blocks(timed, meta), True, source, meta)
+    return Lyrics(_plain_blocks(plain), False, source, meta)
 
-    # 일반 가사: 앞뒤 빈 줄 제거
+
+def _timed_blocks(timed: list, meta: dict) -> list[Block]:
+    """[offset] 반영 · 시각 순 (같은 시각 = 입력 순) · 같은 시각 줄은 한 블록 · 빈 줄 블록(간주 표시) 유지"""
+    try:
+        off = int(str(meta.get("offset", "0")).replace("+", ""))
+    except ValueError:
+        off = 0
+    timed.sort(key=lambda x: (x[0], x[1]))
+    blocks: list[Block] = []
+    for t, _, body in timed:
+        t = max(0, t - off)
+        if blocks and blocks[-1].t_ms == t:
+            if body:
+                blocks[-1].lines.append(body)
+        else:
+            blocks.append(Block(t, [body] if body else []))
+    return blocks
+
+
+def _plain_blocks(plain: list[str]) -> list[Block]:
+    """일반 가사: 앞뒤 빈 줄 제거 · 줄마다 블록 (시각 -1)"""
     while plain and not plain[0]:
         plain.pop(0)
     while plain and not plain[-1]:
         plain.pop()
-    return Lyrics([Block(-1, [p]) for p in plain], False, source, meta)
+    return [Block(-1, [p]) for p in plain]
 
 
 def is_empty(ly: "Lyrics | None") -> bool:

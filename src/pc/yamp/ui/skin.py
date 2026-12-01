@@ -10,7 +10,7 @@
 """
 from PyQt6.QtGui import QColor, QPalette
 
-from .themes import (BAND_COLORS, DEFAULT, LEGACY, LEVELS, NIGHT, SKINS, TASKBAR_ICON, TOKENS, Skin,  # noqa: F401
+from .themes import (BAND_COLORS, DEFAULT, FAMILIES, FAMILY_NAMES, LADDERS, LEGACY, LEVELS, NIGHT, SKINS, TASKBAR_ICON, TOKENS, Skin,  # noqa: F401
                      _mk)
 
 
@@ -72,10 +72,11 @@ def step_theme(theme: str, delta: int) -> str:
     """v025: 단계 테마 한 칸 이동 (라이트 → … → 라이트++++ → 다크 → … → 다크++++, delta +1 = 어둡게 · -1 = 밝게).
     단계 테마가 아니면 첫 칸으로: 밝은 테마 → 라이트, 어두운 테마 → 다크 (끝에서는 그대로)"""
     t = resolve(theme)
-    if t not in LEVELS:
+    lad = next((ld for ld in LADDERS if t in ld), None)     # v037: 테마 가족은 자기 사다리 (라이트 주황 → 다크 검정 …)
+    if lad is None:
         return "dark1" if SKINS[t].dark else "light1"
-    i = LEVELS.index(t) + (1 if delta > 0 else -1)
-    return LEVELS[max(0, min(len(LEVELS) - 1, i))]
+    i = lad.index(t) + (1 if delta > 0 else -1)
+    return lad[max(0, min(len(lad) - 1, i))]
 
 
 def next_font_pt(cur: float, delta: int) -> int:
@@ -88,7 +89,8 @@ def next_font_pt(cur: float, delta: int) -> int:
 
 
 def follow_dark(theme: str, follow: bool, light) -> str:
-    """실제로 쓸 테마. follow 켜짐 + 시스템 어두움(light is False) → 밝은 테마의 짝 (sunny → night_sunny, lightN → darkN, 나머지 → dark)"""
+    """실제로 쓸 테마. follow 켜짐 + 시스템 어두움(light is False) → 밝은 테마의 짝 (sunny → night_sunny, lightN → darkN,
+    v037: light_orange/blue/greenN → dark_black/navy/grayN, 나머지 → dark)"""
     t = resolve(theme)
     if not follow or light is not False or SKINS[t].dark:
         return t

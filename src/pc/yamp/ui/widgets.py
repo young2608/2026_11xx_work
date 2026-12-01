@@ -31,7 +31,17 @@ class LcdTime(QWidget):
         metrics.fix(self, min_w=120, min_h=44)  # v033 (f61 H5): 글자 배율
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._font = mono_font(24)
+        self.rescale()
         self._blink_t = QTimer(self, interval=500, timeout=self._on_blink)
+
+    LCD_PT = 24
+
+    def rescale(self):
+        """v035 (f63 F2): LCD 숫자도 글자 배율 (전: 24pt 고정 → 16pt 에서 틀만 커지고 숫자는 그대로). 10pt = 24pt 그대로"""
+        pt = max(8, int(round(self.LCD_PT * metrics.k())))
+        if self._font.pointSize() != pt:
+            self._font = mono_font(pt)
+            self.update()
 
     def set_skin(self, s):
         self.skin = s
@@ -97,8 +107,21 @@ class ScrollTitle(QWidget):
         self._text = "yMp3Player"
         self._x = 0
         self._font = mono_font(11, False)
+        self.rescale()
         metrics.fix(self, min_h=22)  # v033 (f61 H5): 글자 배율
         self._t = QTimer(self, interval=40, timeout=self._step)   # 제목이 칸보다 길고 보일 때만 돎 (_sync_timer)
+
+    TITLE_PT = 11
+
+    def rescale(self):
+        """v035 (f63 F2): 흐르는 제목(클래식 배치)도 글자 배율 (전: 11pt 고정). 10pt = 11pt 그대로"""
+        pt = max(7, int(round(self.TITLE_PT * metrics.k())))
+        if self._font.pointSize() != pt:
+            self._font = mono_font(pt, False)
+            self._x = 0
+            self.update()
+            if hasattr(self, "_t"):
+                self._sync_timer()
 
     def set_skin(self, s):
         self.skin = s

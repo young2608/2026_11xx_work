@@ -210,11 +210,27 @@ class BandSmoother(val n: Int) {
     val peaks = FloatArray(n)
     private val dv = DoubleArray(n)
     private val dp = DoubleArray(n)
-    private val hold = DoubleArray(n)
+    private val holdT = DoubleArray(n)
     private val fall = DoubleArray(n)
     private val target = DoubleArray(n)
     private val sm = DoubleArray(n)
     private var age = 0.0
+    /** v042 (f71 M3): 움직임 강도 → 오름 · 내림 τ · 꼭대기 중력 (기본 = 예전 값) */
+    var attack = ATTACK_S
+    var release = RELEASE_S
+    var gravity = GRAVITY
+    var hold = HOLD_S
+
+    fun setMotion(motion: String?) {
+        val p = VisMotion.params(motion)
+        attack = p.attack; release = p.release; gravity = p.gravity
+    }
+
+    /** v043 (f75): 속도 조금 느림 · 보통 · 빠름 → 오름 · 내림 τ · 꼭대기 머묾 · 중력 */
+    fun setSpeed(speed: String?) {
+        val p = VisMotion.speedParams(speed)
+        attack = p.attack; release = p.release; hold = p.hold; gravity = p.gravity
+    }
 
     fun setTarget(lv: FloatArray) {
         for (i in 0 until n) target[i] = if (i < lv.size) lv[i].toDouble() else 0.0
@@ -228,19 +244,19 @@ class BandSmoother(val n: Int) {
         age += dt
         if (age > STALE_S) target.fill(0.0)
         for (i in 0 until n) sm[i] = A0 * target[max(0, i - 1)] + A1 * target[i] + A2 * target[min(n - 1, i + 1)]
-        val ka = 1.0 - exp(-dt / ATTACK_S)
-        val kr = 1.0 - exp(-dt / RELEASE_S)
+        val ka = 1.0 - exp(-dt / attack)
+        val kr = 1.0 - exp(-dt / release)
         for (i in 0 until n) {
             var cur = dv[i]
             val want = sm[i]
             cur += (want - cur) * (if (want > cur) ka else kr)
             dv[i] = cur
             if (cur >= dp[i]) {
-                dp[i] = cur; hold[i] = HOLD_S; fall[i] = 0.0
-            } else if (hold[i] > 0) {
-                hold[i] = max(0.0, hold[i] - dt)
+                dp[i] = cur; holdT[i] = hold; fall[i] = 0.0
+            } else if (holdT[i] > 0) {
+                holdT[i] = max(0.0, holdT[i] - dt)
             } else {
-                fall[i] += GRAVITY * dt
+                fall[i] += gravity * dt
                 dp[i] = max(cur, dp[i] - fall[i] * dt)
             }
             v[i] = cur.toFloat()

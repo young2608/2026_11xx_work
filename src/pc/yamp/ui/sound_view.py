@@ -10,6 +10,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QScrollArea, QToolButton, QVBoxLayout, QWidget
 
 from ..domain import dsp
+from .flow_layout import FlowLayout
 from . import metrics
 from .iconbutton import IconButton
 from .neon import EqSliders, Knob, ResponseCurve
@@ -54,7 +55,7 @@ class SoundView(QScrollArea):
         eqb = QWidget()
         ev = QVBoxLayout(eqb)
         ev.setContentsMargins(0, 0, 0, 0)
-        chips = QHBoxLayout()
+        chips = FlowLayout()                    # v035 (f63 F6): 칸이 모자라면 다음 줄로 (전: 한 줄 → 큰 글자에서 '베…조' 로 잘림)
         metrics.spacing(chips, 4)
         self.preset_btns = {}
         for name in dsp.PRESETS:
@@ -64,7 +65,6 @@ class SoundView(QScrollArea):
             b.clicked.connect(lambda _=False, n=name: self.set_preset(n))
             chips.addWidget(b)
             self.preset_btns[name] = b
-        chips.addStretch(1)
         ev.addLayout(chips)
         self.curve = ResponseCurve()
         ev.addWidget(self.curve)

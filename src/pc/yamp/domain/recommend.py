@@ -59,15 +59,33 @@ def _norm(s: str) -> str:
     return (s or "").strip().lower()
 
 
-def favorites(tracks, n=N_DEFAULT):
+def _normer():
+    """v059 (f86 R1): _norm 을 같은 글자는 한 번만 (가수 · 앨범 · 장르는 곡 수보다 종류가 훨씬 적음) — 값은 _norm 그대로"""
+    memo = {}
+
+    def norm(s):
+        r = memo.get(s)
+        if r is None:
+            r = memo[s] = _norm(s)
+        return r
+    return norm
+
+
+def _scores(tracks) -> dict:
+    """v059 (f86 R2): 곡마다 선호 점수 한 번 (같은 호출 안에서 거르기 · 정렬 · 채우기가 여러 번 쓰던 값, 같은 식)"""
+    return {t.key: score(t) for t in tracks}
+
+
+def favorites(tracks, n=N_DEFAULT, sc=None):
     pool = [t for t in tracks if t.liked or t.completed_recent > 0]
-    pool.sort(key=lambda t: (-(score(t) + 2.0 * math.log(1 + t.completed_recent)), t.key))
+    sf = score if sc is None else (lambda t: sc[t.key])
+    pool.sort(key=lambda t: (-(sf(t) + 2.0 * math.log(1 + t.completed_recent)), t.key))
     return [t.key for t in pool[:n]]
 
 
-def rediscover(tracks, now, n=N_DEFAULT):
+def rediscover(tracks, now, n=N_DEFAULT, sc=None):
     pool = [t for t in tracks if t.completed >= 3 and _days_since(t, now) >= 30]
-    pool.sort(key=lambda t: (-score(t), t.key))
+    pool.sort(key=(lambda t: (-score(t), t.key)) if sc is None else (lambda t: (-sc[t.key], t.key)))
     return [t.key for t in pool[:n]]
 
 
@@ -76,16 +94,17 @@ def recent_added(tracks, n=N_DEFAULT):
     return [t.key for t in pool[:n]]
 
 
-def top_artists_genres(tracks, k=5):
+def top_artists_genres(tracks, k=5, sc=None, norm=_norm):
     sa, sg = {}, {}
     for t in tracks:
-        s = score(t)
+        s = score(t) if sc is None else sc[t.key]
         if s <= 0:
             continue
-        if _norm(t.artist):
-            sa[_norm(t.artist)] = sa.get(_norm(t.artist), 0.0) + s
-        if _norm(t.genre):
-            sg[_norm(t.genre)] = sg.get(_norm(t.genre), 0.0) + s
+        a, g = norm(t.artist), norm(t.genre)          # v059 (f86 R1): 곡마다 4번 → 2번 (더하는 순서 같음)
+        if a:
+            sa[a] = sa.get(a, 0.0) + s
+        if g:
+            sg[g] = sg.get(g, 0.0) + s
     ta = [a for a, _ in sorted(sa.items(), key=lambda x: (-x[1], x[0]))[:k]]
     tg = [g for g, _ in sorted(sg.items(), key=lambda x: (-x[1], x[0]))[:k]]
     return ta, tg
@@ -113,14 +132,16 @@ def diversify(keys, artist_of, max_run=2):
     return out
 
 
-def daily(tracks, now, n=N_DEFAULT, rng=None):
+def daily(tracks, now, n=N_DEFAULT, rng=None, sc=None):
     by = {t.key: t for t in tracks}
-    fav = [t for t in tracks if score(t) > 0 and _days_since(t, now) >= 3]
-    fav.sort(key=lambda t: (-score(t), t.key))
-    red = [by[k] for k in rediscover(tracks, now, n=10 ** 9)]
-    ta, tg = top_artists_genres(tracks)
+    sc, norm = sc if sc is not None else _scores(tracks), _normer()             # v059 (f86 R1 · R2): 점수 · 정규화 한 번씩 (결과 같음)
+    fav = [t for t in tracks if sc[t.key] > 0 and _days_since(t, now) >= 3]
+    fav.sort(key=lambda t: (-sc[t.key], t.key))
+    red = [by[k] for k in rediscover(tracks, now, n=10 ** 9, sc=sc)]
+    ta, tg = top_artists_genres(tracks, sc=sc, norm=norm)
+    ta, tg = set(ta), set(tg)
     new = [t for t in tracks if t.completed == 0 and t.skipped == 0
-           and (_norm(t.artist) in ta or _norm(t.genre) in tg)]
+           and (norm(t.artist) in ta or norm(t.genre) in tg)]
     new.sort(key=lambda t: (-t.added_at, t.key))
     if rng is not None:
         for g in (fav, red, new):
@@ -137,7 +158,7 @@ def daily(tracks, now, n=N_DEFAULT, rng=None):
                 seen.add(t.key)
                 cnt += 1
     # 모자라면 선호 → 나머지 점수 순으로 채움
-    rest = sorted(tracks, key=lambda t: (-score(t), t.key))
+    rest = sorted(tracks, key=lambda t: (-sc[t.key], t.key))
     for t in fav + rest:
         if len(out) >= n:
             break
@@ -162,7 +183,7 @@ def similarity(seed: TrackStat, t: TrackStat, co: dict) -> int:
     return s
 
 
-def similar(tracks, seed_key, co=None, recent=(), n=N_DEFAULT, rng=None):
+def similar(tracks, seed_key, co=None, recent=(), n=N_DEFAULT, rng=None, sc=None):
     """co: {(a, b): 같이 들은 횟수}, recent: 최근 1시간 재생 key (제외)"""
     co = co or {}
     by = {t.key: t for t in tracks}
@@ -171,12 +192,26 @@ def similar(tracks, seed_key, co=None, recent=(), n=N_DEFAULT, rng=None):
         return []
     recent = set(recent)
     cand = []
+    norm = _normer()                                  # v059 (f86 R3): similarity() 와 같은 규칙, 기준 곡 값은 한 번만
+    sa, sal, sg, sf, sk = norm(seed.artist), norm(seed.album), norm(seed.genre), seed.folder, seed.key
+    cg = co.get
     for t in tracks:
-        if t.key == seed_key or t.key in recent:
+        k = t.key
+        if k == seed_key or k in recent:
             continue
-        s = similarity(seed, t, co)
+        ta = norm(t.artist)
+        s = 0
+        if sa and sa == ta:
+            s += 3
+        if sal and sal == norm(t.album) and sa == ta:
+            s += 2
+        if sg and sg == norm(t.genre):
+            s += 2
+        if sf and sf == t.folder:
+            s += 1
+        s += min(3, cg((sk, k), 0) + cg((k, sk), 0))
         if s > 0:
-            cand.append((s, score(t), t.key))
+            cand.append((s, score(t) if sc is None else sc[k], k))
     cand.sort(key=lambda x: (-x[0], -x[1], x[2]))
     top = cand[:50]
     if rng is None:
@@ -191,32 +226,42 @@ def similar(tracks, seed_key, co=None, recent=(), n=N_DEFAULT, rng=None):
     return [seed_key] + diversify(keys, lambda k: by[k].artist)
 
 
-def mood(tracks, name, n=N_DEFAULT, rng=None):
+def mood(tracks, name, n=N_DEFAULT, rng=None, sc=None):
     label, genres = MOODS.get(name, (name, ()))
     tagged = [t for t in tracks if name in t.tags or label in t.tags]
     if tagged:
         pool = tagged
     else:
-        pool = [t for t in tracks if any(g in _norm(t.genre) for g in genres)]
-    pool = sorted(pool, key=lambda t: (-score(t), t.key))
+        hit = {}                                      # v059 (f86 R1): 장르 글자마다 한 번 (전: 곡마다 장르 수만큼 _norm — 2만 곡 × 4 상황 = 75만 번)
+        pool = []
+        for t in tracks:
+            h = hit.get(t.genre)
+            if h is None:
+                g = _norm(t.genre)
+                h = hit[t.genre] = any(x in g for x in genres)
+            if h:
+                pool.append(t)
+    pool = sorted(pool, key=(lambda t: (-score(t), t.key)) if sc is None else (lambda t: (-sc[t.key], t.key)))
     if rng is not None:
         rng.shuffle(pool)
-    by = {t.key: t for t in tracks}
+    by = {t.key: t for t in pool[:n]}                 # v059: 고른 곡만 (전: 전체 곡 dict — 가수 찾기는 고른 곡에서만)
     return diversify([t.key for t in pool[:n]], lambda k: by[k].artist)
 
 
 def build_home(tracks, now, co=None, last_key=None, recent=(), rng=None):
-    """추천 홈 카드 목록 [(id, 제목, [keys])] — 비어 있는 카드는 뺌"""
-    cards = [("daily", MIX_TITLES["daily"], daily(tracks, now, rng=rng)),
-             ("favorites", MIX_TITLES["favorites"], favorites(tracks)),
-             ("rediscover", MIX_TITLES["rediscover"], rediscover(tracks, now)),
+    """추천 홈 카드 목록 [(id, 제목, [keys])] — 비어 있는 카드는 뺌
+    v059 (f86 R2): 선호 점수는 여기서 한 번 계산해 카드 9개가 같이 씀 (전: 카드마다 다시 — 2만 곡이면 15만 번). 결과 같음"""
+    sc = _scores(tracks)
+    cards = [("daily", MIX_TITLES["daily"], daily(tracks, now, rng=rng, sc=sc)),
+             ("favorites", MIX_TITLES["favorites"], favorites(tracks, sc=sc)),
+             ("rediscover", MIX_TITLES["rediscover"], rediscover(tracks, now, sc=sc)),
              ("recent", MIX_TITLES["recent"], recent_added(tracks))]
     if last_key:
         by = {t.key: t for t in tracks}
         if last_key in by:
-            cards.insert(1, ("similar", "비슷한 곡 라디오 (마지막 재생 곡)", similar(tracks, last_key, co, recent, rng=rng)))
+            cards.insert(1, ("similar", "비슷한 곡 라디오 (마지막 재생 곡)", similar(tracks, last_key, co, recent, rng=rng, sc=sc)))
     for m, (label, _) in MOODS.items():
-        cards.append((f"mood:{m}", f"상황 믹스 · {label}", mood(tracks, m, rng=rng)))
+        cards.append((f"mood:{m}", f"상황 믹스 · {label}", mood(tracks, m, rng=rng, sc=sc)))
     return [c for c in cards if c[2]]
 
 

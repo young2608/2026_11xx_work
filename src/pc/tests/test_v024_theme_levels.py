@@ -19,7 +19,7 @@ def app():
 def test_levels_names_labels_order():
     from yamp.ui import skin
     assert skin.LEVELS == tuple(LIGHT + DARK)
-    assert list(skin.SKINS)[-10:] == LIGHT + DARK                           # 메뉴 맨 아래 두 묶음
+    assert list(skin.SKINS)[8:18] == LIGHT + DARK                           # 기본 8 다음 두 묶음 (v037: 뒤에 테마 가족 30)
     assert [skin.SKINS[k].label for k in LIGHT] == ["라이트", "라이트+", "라이트++", "라이트+++", "라이트++++"]
     assert [skin.SKINS[k].label for k in DARK] == ["다크", "다크+", "다크++", "다크+++", "다크++++"]
     assert not any(skin.SKINS[k].dark for k in LIGHT) and all(skin.SKINS[k].dark for k in DARK)
@@ -66,7 +66,7 @@ def test_menu_sections_and_live_switch(app, tmp_path):
     cfg["topbar_ticker"] = False
     w = MainWindow(cfg)
     try:
-        assert set(w.theme_actions) == set(skin.SKINS) and len(w.theme_actions) == 18
+        assert set(w.theme_actions) == set(skin.SKINS) and len(w.theme_actions) == 48     # v037: + 테마 가족 30
         heads = [a.text() for a in w.menu_view.actions()[0].menu().actions() if a.isSeparator() and a.text()]
         assert any("라이트 5단계" in h for h in heads) and any("다크 5단계" in h for h in heads), heads
         w.theme_actions["dark5"].trigger()

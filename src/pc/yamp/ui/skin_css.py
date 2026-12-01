@@ -15,13 +15,25 @@ def fs(role: str = "body") -> str:
     return _fs(role)
 
 
+def _combo_arrow(s: Skin) -> str:
+    """v035 (f63 F4): 콤보 ▾ — 입체 테두리 칸 대신 테마 색 ▾ (style_arrows.combo_arrow_css)"""
+    from . import metrics, style_arrows
+    return style_arrows.combo_arrow_css(s.dim, metrics.k())
+
+
+def _marks(s: Skin) -> str:
+    """v035 (f63 F4): 메뉴 ✓ · ▸ · 확인란 (style_arrows.marks_css)"""
+    from . import metrics, style_arrows
+    return style_arrows.marks_css(s, metrics.k())
+
+
 def _css_window(s: Skin, grad: str, grad_r: str, deep: str) -> str:
     """창 · 메뉴 · 카드 · 상단 글자"""
     return f"""QMainWindow, QWidget#root {{ background:{s.bg}; color:{s.text}; }}
 QMenuBar {{ background:{s.bg}; color:{s.text}; border-bottom:1px solid {s.line}; }}
 QMenuBar::item {{ background:transparent; padding:4px 10px; }}
 QMenuBar::item:selected {{ background:{s.fill1_soft}; color:{s.accent_text}; border-radius:6px; }}
-QMenu {{ background:{s.surface}; color:{s.text}; border:1px solid {s.line}; padding:4px; }}
+QMenu {{ background:{s.surface}; color:{s.text}; border:1px solid {s.line}; padding:4px; font-size:{fs('cap')}; }}
 QMenu::item:selected {{ background:{s.fill1_soft}; color:{s.accent_text}; }}
 QMenu::item:disabled {{ color:{s.dim}; }}
 QMenu::separator {{ height:1px; background:{s.line}; margin:4px 8px; }}
@@ -102,15 +114,16 @@ QPushButton:pressed, QPushButton:checked {{ background:{s.fill1}; color:{s.on_fi
 QPushButton:default {{ border-color:{s.fill2}; }}
 QComboBox {{ background:{s.surface2}; color:{s.text}; border:1px solid {s.line}; border-radius:8px; padding:3px 8px; }}
 QComboBox:hover {{ border-color:{s.fill1}; }}
-QComboBox QAbstractItemView {{ background:{s.surface}; color:{s.text}; border:1px solid {s.line};
+{_combo_arrow(s)}QComboBox QAbstractItemView {{ background:{s.surface}; color:{s.text}; border:1px solid {s.line};
             selection-background-color:{s.fill1_soft}; selection-color:{s.accent_text}; }}
 QDialog, QMessageBox, QInputDialog {{ background:{s.bg}; color:{s.text}; }}
+QMessageBox QLabel {{ font-size:{fs('body')}; }}
 QPlainTextEdit, QTextEdit, QTextBrowser {{ background:{s.surface}; color:{s.text}; border:1px solid {s.line}; border-radius:8px;
             selection-background-color:{s.fill1_soft}; selection-color:{s.accent_text}; }}
 QCheckBox, QRadioButton {{ color:{s.text}; background:transparent; }}
-QSpinBox, QDoubleSpinBox {{ background:{s.surface2}; color:{s.text}; border:1px solid {s.line}; border-radius:6px; padding:2px 4px; }}
+{_marks(s)}QSpinBox, QDoubleSpinBox {{ background:{s.surface2}; color:{s.text}; border:1px solid {s.line}; border-radius:6px; padding:2px 4px; }}
 QStatusBar {{ background:{s.nav}; color:{s.dim}; border-top:1px solid {s.line}; }}
-QStatusBar QLabel {{ color:{s.dim}; }}
+QStatusBar QLabel {{ color:{s.dim}; font-size:{fs('cap')}; }}
 QSplitter::handle {{ background:{s.bg}; }}
 QSplitter::handle:hover {{ background:{s.fill1_soft}; }}
 QSplitter#foldSplit::handle {{ background:transparent; margin:3px 40%; border-radius:3px; }}
@@ -167,10 +180,11 @@ QScrollBar:horizontal {{ height:8px; }}
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ border-radius:3px; }}
 QScrollBar:vertical:hover {{ width:10px; }}
 QHeaderView::section {{ padding:6px 8px; font-weight:bold; }}
+QHeaderView {{ font-size:{fs('cap')}; }}
 QToolTip {{ padding:6px 10px; }}
 QStatusBar {{ font-size:{fs('cap')}; }}
-QLabel#dimLabel {{ color:{s.dim}; }}
-QLabel#noteLabel {{ color:{s.accent_text}; padding:4px; }}
+QLabel#dimLabel {{ color:{s.dim}; font-size:{fs('cap')}; }}
+QLabel#noteLabel {{ color:{s.accent_text}; padding:4px; font-size:{fs('cap')}; }}
 QLabel#toast {{ background:{s.tooltip_bg}; color:{s.text}; border:1px solid {s.line}; border-radius:10px; padding:6px 12px; }}
 """
 

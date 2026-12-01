@@ -178,18 +178,30 @@ class MenuMixin:
         extra = {skinmod.DEFAULT: " (기본)", "neon": " (이전 기본)"}
         levels = getattr(skinmod, "LEVELS", ())
         cur = skinmod.resolve(self.cfg["theme"])
+        fam_of = {n: key for key, names in getattr(skinmod, "FAMILY_NAMES", {}).items() for n in names}
+        fam_menus = {}
         for name, s in skinmod.SKINS.items():
             if name in levels and name.endswith("1"):
                 tm.addSection("라이트 5단계 (+ = 덜 눈부시게)" if name.startswith("light") else "다크 5단계 (+ = 더 어둡게)")
-            a = tm.addAction(_icons.swatch((s.bg, s.fill1, s.fill2)), s.label + extra.get(name, ""),
-                             lambda n=name: self.apply_skin(n))
+            host = tm
+            if name in fam_of:                          # v037 (f65): 테마 가족 → 하위 메뉴 6개 (가족마다 5단계)
+                key = fam_of[name]
+                if not fam_menus:
+                    tm.addSection("테마 가족 (라이트 주황 · 파랑 · 초록 / 다크 검정 · 회색 · 남색)")
+                if key not in fam_menus:
+                    fam_menus[key] = tm.addMenu(_icons.swatch((s.bg, s.fill1, s.fill2)), s.label + " 5단계")
+                    fam_menus[key].setObjectName(name)          # 견본 색 = 가족 1단계 (테마 바뀔 때 다시 칠함)
+                host = fam_menus[key]
+            a = host.addAction(_icons.swatch((s.bg, s.fill1, s.fill2)), s.label + extra.get(name, ""),
+                               lambda n=name: self.apply_skin(n))
             a.setCheckable(True)
             a.setChecked(name == cur)
             g.addAction(a)
             self.theme_actions[name] = a
+        self.theme_family_menus = fam_menus
         tm.addSeparator()
         self.a_follow_dark = self._check(tm, "Windows 어두운 모드 따라가기", "follow_system_dark", self.set_follow_system_dark)
-        self.a_follow_dark.setToolTip("켜면 Windows 가 어두운 모드일 때 써니 → 나이트 써니, 라이트 n단계 → 다크 n단계, 다른 밝은 테마 → 다크 블루")
+        self.a_follow_dark.setToolTip("켜면 Windows 가 어두운 모드일 때 써니 → 나이트 써니, 라이트 n단계 → 다크 n단계, 라이트 주황 · 파랑 · 초록 → 다크 검정 · 남색 · 회색, 다른 밝은 테마 → 다크 블루")
         tm.addSeparator()
         tm.addAction("한 단계 밝게", QKeySequence("Ctrl+Shift+PgUp"), lambda: self.step_theme(-1))
         tm.addAction("한 단계 어둡게", QKeySequence("Ctrl+Shift+PgDown"), lambda: self.step_theme(1))
@@ -289,7 +301,8 @@ class MenuMixin:
         QMessageBox.information(self, "단축키", (
             f"<table>{rows}</table><br>Del : 선택 삭제 · Ctrl+↑/↓ : 순서 이동 · 가사 줄 더블클릭 : 그 위치로<br>"
             "가사 편집기 Ctrl+Shift+K · 다른 가사 찾기 Ctrl+Shift+F · 가사 싱크 Ctrl+] / Ctrl+[ · 다시 찾기 F5<br>"
-            "글자 크게 / 작게 / 자동 Ctrl+= / Ctrl+- / Ctrl+0 · 테마 한 단계 밝게 / 어둡게 Ctrl+Shift+PgUp / PgDown"))
+            "글자 크게 / 작게 / 자동 Ctrl+= / Ctrl+- / Ctrl+0 · 테마 한 단계 밝게 / 어둡게 Ctrl+Shift+PgUp / PgDown<br>"
+            "가사 전체 화면 Ctrl+Alt+L · 화면 전체 F11 (Esc 돌아가기, Ctrl+휠 = 글자) · 블럭 ⤢ = 최대 · 블럭 제목 오른쪽 클릭 = 최소 / 중간 / 최대"))
 
     def show_about(self):
         QMessageBox.about(self, APP_NAME, (

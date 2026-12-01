@@ -39,7 +39,7 @@ def test_vis_wave_auto_gain(app):
     v = VisView()
     v.resize(500, 200)
     v.mode = "wave"
-    assert not v.grab().isNull() and v.minimumHeight() >= 180
+    assert not v.grab().isNull() and v.minimumHeight() >= 150          # v042: 형태 줄이 블럭 안에 생겨 그림 최소 180 → 150
 
 
 def test_rounding_policy_fonts_icons():

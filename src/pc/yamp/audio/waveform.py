@@ -14,13 +14,14 @@ from pathlib import Path
 import numpy as np
 from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal
 
-from .visualizer import buffer_to_mono
+from .visualizer import _SAMPLE_BYTES, buffer_raw, buffer_to_mono, raw_to_mono  # noqa: F401  (buffer_to_mono: 이전 import 호환)
 
 log = logging.getLogger(__name__)
 N_BARS = 240
 CHUNK_MS = 50
 DECODE_DELAY_MS = 1500     # 캐시에 없으면 1.5초 뒤 디코드 시작 (곡을 빨리 넘길 때 헛 디코드 방지 — vr0.1.0.008)
 CACHE_MAX_FILES = 3000      # 파형 캐시 최대 파일 수 (곡당 수 KB, 넘으면 오래 안 쓴 것부터 삭제)
+BATCH_S = 1.0               # v034 (f62 W1): 디코드 버퍼를 이 길이(초)만큼 모아 한 번에 변환 · 50ms 최대값
 
 
 def reduce_peaks(chunks, n_bars: int = N_BARS) -> list[float]:
@@ -39,6 +40,21 @@ def reduce_peaks(chunks, n_bars: int = N_BARS) -> list[float]:
         return [0.0] * n_bars
     out = np.sqrt(out / top)            # 조용한 부분도 보이게 (감마 0.5)
     return [round(float(x), 3) for x in out]
+
+
+def reduce_loud(chunks, n_bars: int = N_BARS) -> list[float]:
+    """v042 (f71 M2): 50ms 최대값 → n_bars '소리 크기' 막대 = 구간 **평균** (최대값은 압축 음원에서 늘 꼭대기 → 벽돌 모양)
+    곡 최대 = 1 로만 맞춤 (감마 없음 — 대비는 화면이 vis_math.wave_contrast 로). Qt 비의존 — 테스트 대상"""
+    a = np.asarray(chunks, dtype=np.float32)
+    if a.size == 0:
+        return []
+    edges = np.linspace(0, a.size, n_bars + 1).astype(int)
+    out = np.array([a[edges[i]:max(edges[i + 1], edges[i] + 1)].mean() if edges[i] < a.size else a[-1]
+                    for i in range(n_bars)], dtype=np.float32)
+    top = float(out.max())
+    if top <= 1e-6:
+        return [0.0] * n_bars
+    return [round(float(x), 3) for x in out / top]
 
 
 def chunk_peaks(a: np.ndarray, per: int, acc: float = 0.0, acc_n: int = 0):
@@ -124,8 +140,10 @@ class WaveformCache:
 
 
 class WaveformLoader(QObject):
-    """ready(uid, bars) — bars 가 빈 목록이면 실패(일반 막대 표시)"""
+    """ready(uid, bars) — bars 가 빈 목록이면 실패(일반 막대 표시)
+    v042 (f71 M2): loud(uid, bars) = 구간 평균 '소리 크기' 막대 (ready 바로 뒤에, 같은 곡) — 시크바 진한 층 · 비주얼라이저 파일 기준"""
     ready = pyqtSignal(str, list)
+    loud = pyqtSignal(str, list)
 
     def __init__(self, cache_dir, parent=None):
         super().__init__(parent)
@@ -136,6 +154,9 @@ class WaveformLoader(QObject):
         self._acc = 0.0
         self._acc_n = 0
         self._sr = 0
+        self._pend: list[bytes] = []      # v034 (f62 W1): 아직 변환 안 한 버퍼 바이트
+        self._pend_n = 0
+        self._pend_key = None             # (표본 형식, 채널, 표본율)
         self._delay = None
         self.delay_ms = DECODE_DELAY_MS
 
@@ -146,7 +167,9 @@ class WaveformLoader(QObject):
             return
         ch = self.cache.get(path)
         if ch is not None:
-            self.ready.emit(uid, reduce_peaks(slice_peaks(ch, start_ms, end_ms)))
+            part = slice_peaks(ch, start_ms, end_ms)
+            self.ready.emit(uid, reduce_peaks(part))
+            self.loud.emit(uid, reduce_loud(part))
             return
         self._job = (uid, path, start_ms, end_ms)
         if self._delay is None:
@@ -164,6 +187,7 @@ class WaveformLoader(QObject):
             self.ready.emit(uid, [])
             return
         self._chunks, self._acc, self._acc_n, self._sr = [], 0.0, 0, 0
+        self._pend, self._pend_n, self._pend_key = [], 0, None
         self.dec = QAudioDecoder(self)
         self.dec.bufferReady.connect(self._on_buffer)
         self.dec.finished.connect(self._on_finished)
@@ -185,16 +209,40 @@ class WaveformLoader(QObject):
             self.dec.deleteLater()
             self.dec = None
         self._job = None
+        self._pend, self._pend_n, self._pend_key = [], 0, None
 
     def _on_buffer(self):
+        """v034 (f62 W1): 디코더 버퍼(MP3 = 26 ms, 4분 곡이면 약 9천 번)마다 UI 스레드에서 numpy 변환 · 최대값 → 4분 곡에 약 0.2 초.
+        이제 바이트만 모았다가 BATCH_S(1초)마다 한 번에 변환 (형식이 바뀌면 그 전까지 먼저). 결과는 버퍼마다 한 것과 같음
+        (50ms 구간은 표본 수로 이어지고 · 최대값은 나눠 구해도 같음 · 채널 평균은 프레임마다)"""
         if self.dec is None:
             return
-        buf = self.dec.read()
-        r = buffer_to_mono(buf)
+        r = buffer_raw(self.dec.read())
         if r is None:
             return
-        mono, sr = r
-        if sr <= 0 or mono.size == 0:
+        key, raw = r
+        if key[2] <= 0:
+            return
+        frame = _SAMPLE_BYTES[key[0]] * key[1]
+        raw = raw[:len(raw) // frame * frame]               # 온전한 프레임만 (전: 버퍼마다 채널 수로 자름 — 같음)
+        if not raw:
+            return
+        if key != self._pend_key:
+            self._flush()
+            self._pend_key = key
+        self._pend.append(raw)
+        self._pend_n += len(raw)
+        if self._pend_n >= key[2] * frame * BATCH_S:
+            self._flush()
+
+    def _flush(self):
+        if not self._pend:
+            return
+        name, ch, sr = self._pend_key
+        raw = self._pend[0] if len(self._pend) == 1 else b"".join(self._pend)
+        self._pend, self._pend_n = [], 0
+        mono = raw_to_mono(raw, name, ch)
+        if mono.size == 0:
             return
         self._sr = sr
         acc, acc_n, done = chunk_peaks(np.abs(mono), max(1, sr * CHUNK_MS // 1000), self._acc, self._acc_n)
@@ -202,6 +250,7 @@ class WaveformLoader(QObject):
         self._acc, self._acc_n = acc, acc_n
 
     def _on_finished(self):
+        self._flush()                                       # v034 (f62 W1): 남은 버퍼
         job, chunks = self._job, self._chunks
         if self._acc_n:
             chunks.append(self._acc)
@@ -211,7 +260,9 @@ class WaveformLoader(QObject):
         uid, path, s, e = job
         if chunks:
             self.cache.put(path, chunks)
-        self.ready.emit(uid, reduce_peaks(slice_peaks(chunks, s, e)))
+        part = slice_peaks(chunks, s, e)
+        self.ready.emit(uid, reduce_peaks(part))
+        self.loud.emit(uid, reduce_loud(part))
 
     def _on_error(self, *_a):
         job = self._job

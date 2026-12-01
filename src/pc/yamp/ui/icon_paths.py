@@ -77,6 +77,12 @@ def path(name: str) -> tuple[QPainterPath, bool]:
         p.moveTo(6, 9); p.lineTo(12, 15); p.lineTo(18, 9)
     elif name == "chevronRight":
         p.moveTo(9, 6); p.lineTo(15, 12); p.lineTo(9, 18)
+    elif name == "maximize":                      # v042 (f71 B): 블럭 최대 (네 모서리 바깥 화살)
+        for x, y, dx, dy in ((4, 4, 1, 1), (20, 4, -1, 1), (4, 20, 1, -1), (20, 20, -1, -1)):
+            p.moveTo(x + 6 * dx, y); p.lineTo(x, y); p.lineTo(x, y + 6 * dy)
+    elif name == "restore":                       # v042: 최대에서 돌아가기 (네 모서리 안쪽)
+        for x, y, dx, dy in ((10, 10, -1, -1), (14, 10, 1, -1), (10, 14, -1, 1), (14, 14, 1, 1)):
+            p.moveTo(x + 5 * dx, y); p.lineTo(x, y); p.lineTo(x, y + 5 * dy)
     elif name == "eject":
         p.moveTo(12, 5); p.lineTo(19, 13); p.lineTo(5, 13); p.closeSubpath(); p.addRect(QRectF(5, 16, 14, 2.5)); fill = True
     elif name == "volume":
@@ -198,4 +204,4 @@ NAMES = ("play", "pause", "stop", "prev", "next", "shuffle", "repeat", "repeat1"
          "volume", "mute", "lyrics", "ab", "speed", "refresh",
          "now", "library", "grid", "listView", "search", "close", "gear", "help", "queue", "mini", "power", "undo",
          "trash", "stamp", "back01", "fwd01", "pin", "comp", "limit", "clock", "smart", "check", "addFile",
-         "addFolder", "stage", "save", "sidePanel", "wave", "chart", "menu", "radial", "gram")
+         "addFolder", "stage", "save", "sidePanel", "wave", "chart", "menu", "radial", "gram", "maximize", "restore")
