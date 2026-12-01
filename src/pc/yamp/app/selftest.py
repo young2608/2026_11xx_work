@@ -108,7 +108,17 @@ def _tag_timing(root, lib, files: int = 200) -> tuple:
     return out[0], out[1]
 
 
-def library_timing(n: int = 20000, plays: int = 60000) -> dict:
+def lib_tracks(default: int = 20000) -> int:
+    """v064 (f89 R1): 라이브러리 시간 곡 수 — 환경 변수 YAMP_SELFTEST_LIB_N (테스트는 작게 · exe 는 기본 2만). 100 ~ 200000"""
+    import os
+    try:
+        n = int(os.environ.get("YAMP_SELFTEST_LIB_N", "") or default)
+    except ValueError:
+        n = default
+    return max(100, min(200_000, n))
+
+
+def library_timing(n: int = 20000, plays: int | None = None) -> dict:
     """v062 (f88 N3): 큰 라이브러리 시간 (Windows 실제 값을 빌드 로그에) — 통계 · 추천 홈 · 라디오 계산 · 태그 200곡 처음/캐시"""
     import random
     import tempfile
@@ -118,7 +128,7 @@ def library_timing(n: int = 20000, plays: int = 60000) -> dict:
     with tempfile.TemporaryDirectory() as td:
         lib = Library(Path(td) / "library.db")
         try:
-            keys, now = _fill_library(lib, n, plays)
+            keys, now = _fill_library(lib, n, n * 3 if plays is None else plays)     # 기록 = 곡 수 × 3 (2만 곡 = 6만)
 
             def ms(fn):
                 t0 = time.perf_counter()
@@ -144,7 +154,7 @@ def run(out_path: str) -> int:
         except Exception as e:  # noqa — 참고 값이라 검사 결과(ok)에는 넣지 않음
             d["vis_error"] = f"{type(e).__name__}: {e}"[:200]
         try:
-            d["lib_ms"] = library_timing()          # v062 (f88 N3): 참고 값 (판정에 안 씀)
+            d["lib_ms"] = library_timing(lib_tracks())   # v062 (f88 N3): 참고 값 (판정에 안 씀)
         except Exception as e:  # noqa
             d["lib_error"] = f"{type(e).__name__}: {e}"[:200]
     with open(out_path, "w", encoding="utf-8") as f:

@@ -138,6 +138,10 @@ PC 는 같은 값을 mpv `af` 필터(lavfi equalizer/bass/treble/pan/acompressor
   **강조색 따라가기** (`follow_system_accent`) · **미디어 제어(SMTC)** — winrt 파이썬 패키지가 있을 때만 (MSYS2 기본 빌드에는 없음)
 - 단축키 바뀜: 가사 편집기 **Ctrl+Shift+K** (Ctrl+K 는 빠른 찾기), 화면 이동 Ctrl+1~6, 가사 패널 Ctrl+Shift+L, 대기열 패널 Ctrl+J
 
+### 팀 수행 추천 반영 (vr0.1.0.064, f89)
+- 1회차 Windows 빌드(063) 성공 · PC 579 통과 · 0 실패 — 추천: `test_v044` 의 `--selftest` 실행이 라이브러리 2만 곡을 만들어 0.8 → 2.1 s
+- `selftest.lib_tracks()`: 곡 수 = 환경 변수 `YAMP_SELFTEST_LIB_N` (테스트 1천 곡 · exe 기본 2만 그대로) · 실제 실행 길의 `lib_ms` · `vis_ms` 형식도 테스트에서 확인 (`test_v064_cases.py` 2개)
+
 ### 테스트 케이스 보완 · 추가 (vr0.1.0.063, f89)
 - `tests/test_v063_cases.py` 11개: 곡 파형(실제 WAV 디코드 · 캐시) 68 → 92 % · Windows 연동 시작/정리(가짜) 71 → 95 % · 메뉴 막대 · 시세 69 → 100 % · LRCLIB 78 → 98 % · 가사 진단 76 → 100 % · 미니 가사창 76 → 100 % · 미니 플레이어 77 → 98 % · HiDPI 79 → 97 % — 전체 90 → 92 %
 - 테스트로 찾아 고친 것: **Alt 만 눌러 메뉴 막대 잠깐 보기** 가 Qt6 수식 키 규칙(Alt 비트 뒤집음) 때문에 환경에 따라 안 되던 것 · 창을 시작 직후 닫으면 시작 타이머(라이브러리 스캔 · 추천 · 정리)가 닫힌 DB 로 작업하던 것

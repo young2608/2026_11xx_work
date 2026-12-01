@@ -30,12 +30,15 @@ def test_selftest_collect_and_main(tmp_path):
     assert d["ok"], d["failed"]
     assert d["version"] == V.VERSION and d["modules"] >= 100 and d["frozen"] is False
     out = tmp_path / "st.json"
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", YAMP_SELFTEST_LIB_N="1000")   # v064 (f89 R1): 테스트는 1천 곡 (exe = 2만)
     r = subprocess.run([sys.executable, str(PC / "main.py"), "--selftest", str(out)], cwd=str(PC), env=env,
                        capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
     j = json.loads(out.read_text(encoding="utf-8"))
     assert j["ok"] and j["version"] == V.VERSION and j["build_time"] == "dev"
+    assert set(j["vis_ms"]) == {"chart", "wave"} and "vis_error" not in j            # v064 (f89 R1): 참고 값도 실제 실행 길에서 확인
+    assert j["lib_ms"]["tracks"] == 1000 and "lib_error" not in j
+    assert {"stats_ms", "home_ms", "radio_ms", "tag_read_ms", "tag_cache_ms"} <= set(j["lib_ms"])
 
 
 def test_selftest_reports_failure(tmp_path, monkeypatch):
