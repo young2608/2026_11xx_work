@@ -138,6 +138,10 @@ PC 는 같은 값을 mpv `af` 필터(lavfi equalizer/bass/treble/pan/acompressor
   **강조색 따라가기** (`follow_system_accent`) · **미디어 제어(SMTC)** — winrt 파이썬 패키지가 있을 때만 (MSYS2 기본 빌드에는 없음)
 - 단축키 바뀜: 가사 편집기 **Ctrl+Shift+K** (Ctrl+K 는 빠른 찾기), 화면 이동 Ctrl+1~6, 가사 패널 Ctrl+Shift+L, 대기열 패널 Ctrl+J
 
+### 팀 수행 추천 반영 (vr0.1.0.061, f87)
+- 1회차 Windows 빌드(060): PC 테스트 2개 실패 → exe 중단. 원인 = `bash -n build.sh` 가 **WSL bash**(`C:\Windows\System32\bash.exe`, Windows 는 PATH 보다 System32 를 먼저 찾음)로 실행 → `D:/…/build.sh: No such file` rc=127
+- `tests/conftest.py` `bash_exe()` · `bash_syntax_ok()`: Windows 는 python.exe 옆 MSYS2 `usr/bin/bash.exe` 전체 경로 · System32 bash 는 쓰지 않음 · 없으면 건너뜀 → test_v044 · test_v051 · test_v028 (Windows 에서도 검사) + `test_v061_cases.py` 3개
+
 ### 테스트 케이스 보완 · 추가 (vr0.1.0.060, f87 — 화면 · 동작 그대로)
 - `tests/test_v060_cases.py` 15개: 곡 우클릭 · 스마트 목록 메뉴 52 → 100 % · 라이브러리 컨트롤 74 → 86 % · 라디오 82 → 97 % ·
   NetEase 68 → 100 % · 대기열 탭 70 → 98 % · 추천 홈 탭 73 → 98 % · 태그 작업(f86 캐시) 96 → 100 % · PC 절전/종료 40 → 100 % (가짜 subprocess · WinDLL, 실제 종료 안 함) · 폴더 스캔 76 → 99 % — 전체 88 → 89 %

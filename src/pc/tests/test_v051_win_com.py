@@ -127,8 +127,9 @@ def test_build_sh_android_summary(tmp_path):
 
 
 def test_build_sh_android_summary_empty_and_calls(tmp_path):
+    from conftest import bash_syntax_ok
     r = _summary(tmp_path / "없음")
     assert r.returncode == 0 and "결과 파일 없음" in r.stdout
     sh = (PC.parents[1] / "build.sh").read_text(encoding="utf-8")
     assert sh.count("android_test_summary") >= 4                               # apk 성공 · 실패 · android_test · 정의
-    assert subprocess.run(["bash", "-n", str(PC.parents[1] / "build.sh")]).returncode == 0
+    assert bash_syntax_ok(PC.parents[1] / "build.sh")                          # v061 (f87 R1)

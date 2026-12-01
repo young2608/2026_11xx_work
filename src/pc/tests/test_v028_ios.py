@@ -3,8 +3,6 @@
 (Swift 컴파일 · 실행은 GitHub Actions macOS 의 swift test / xcodebuild 가 확인 — 여기서는 Windows/Linux 에서 확인할 수 있는 것)"""
 import importlib.util
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -85,10 +83,10 @@ def test_app_icon_and_sources():
 
 
 def test_build_sh_ios_and_ignore():
+    from conftest import bash_syntax_ok
     sh = (ROOT / "build.sh").read_text(encoding="utf-8")
     assert "ios()" in sh and "ios)   ios" in sh and "gh workflow run ios.yml" in sh and "gh run download" in sh
-    if sys.platform != "win32":
-        assert subprocess.run(["bash", "-n", str(ROOT / "build.sh")]).returncode == 0
+    assert bash_syntax_ok(ROOT / "build.sh")         # v061 (f87 R1): Windows 에서도 (전: win32 건너뜀)
     gi = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "/ios.cfg" in gi and "src/ios/yMp3Player.xcodeproj/" in gi
     ex = (ROOT / "ios.cfg.example").read_text(encoding="utf-8")

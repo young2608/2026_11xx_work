@@ -89,10 +89,11 @@ def test_build_sh_apk_check(tmp_path):
 
 
 def test_build_sh_calls_checks():
+    from conftest import bash_syntax_ok
     sh = (ROOT / "build.sh").read_text(encoding="utf-8")
     assert sh.count('exe_selftest "$DIST/$BASE') == 2                      # onedir · onefile 둘 다
     assert 'apk_check "$DIST/${BASE}${suffix}.apk" || return 1' in sh
-    assert subprocess.run(["bash", "-n", str(ROOT / "build.sh")]).returncode == 0
+    assert bash_syntax_ok(ROOT / "build.sh")                               # v061 (f87 R1): Windows = MSYS2 bash 전체 경로 (WSL bash 아님)
 
 
 # ---------------------------------------------------------------- R3 테스트 실행기 (파일마다 · 비정상 종료만 한 번 다시)

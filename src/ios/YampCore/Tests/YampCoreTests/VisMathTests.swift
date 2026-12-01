@@ -72,7 +72,8 @@ final class VisMathTests: XCTestCase {
     }
 
     func testThemeTable() {
-        XCTAssertEqual(ThemeTable.all.count, 18)
+        XCTAssertEqual(ThemeTable.all.count, 48)     // v061 (f87 R2): v037 (f65) 테마 가족 30개 추가 뒤 48 (전 18 그대로라 iOS 빌드 실패) — PC test_v061 이 ThemeTable.swift 개수와 같은지 확인
+        XCTAssertEqual(Set(ThemeTable.all.map { $0.name }).count, ThemeTable.all.count)
         XCTAssertEqual(ThemeTable.named("").name, "sunny")
         XCTAssertEqual(ThemeTable.named("light").name, "clean_blue")
         XCTAssertEqual(ThemeTable.effective("light3", follow: true, systemDark: true), "dark3")

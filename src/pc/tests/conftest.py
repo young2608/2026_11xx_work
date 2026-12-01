@@ -36,6 +36,7 @@ urllib.request.urlopen = _no_network
 #   (위젯 목록을 도는 중). 앞 테스트가 닫은 창(deleteLater · 파이썬이 가진 창)이 '언제' 지워지는지가 GC 시점에 달려 있어
 #   다음 테스트 도중에 C++ 객체가 사라질 수 있음 → 테스트마다 끝에서 지울 것을 바로 지움 (테스트 사이 경계를 확정)
 import gc  # noqa: E402
+import shutil  # noqa: E402
 
 import pytest  # noqa: E402
 
@@ -55,6 +56,29 @@ def settle_qt():
 def _qt_settle_between_tests():
     yield
     settle_qt()
+
+
+def bash_exe():
+    """v061 (f87 R1): build.sh 문법 검사(bash -n)에 쓸 bash — Windows 는 MSYS2 bash 를 전체 경로로.
+    전에는 subprocess.run(["bash", …]) 이었는데 Windows CreateProcess 는 PATH 보다 System32 를 먼저 찾아
+    WSL 이 설치된 PC 에서 C:\\Windows\\System32\\bash.exe(WSL) 가 실행됨 → 'D:/…/build.sh: No such file' rc=127
+    (2026-12-01 팀 수행 1회차 · test_v044 · test_v051 실패). 못 찾으면 None (호출한 테스트가 건너뜀)"""
+    if sys.platform != "win32":
+        return shutil.which("bash")
+    cands = [Path(sys.executable).resolve().parents[2] / "usr" / "bin" / "bash.exe", shutil.which("bash")]
+    for c in cands:
+        if c and Path(c).is_file() and "system32" not in str(c).lower():
+            return str(c)
+    return None
+
+
+def bash_syntax_ok(path) -> bool:
+    """bash -n (문법만 검사) — bash 가 없으면 pytest.skip"""
+    import subprocess
+    b = bash_exe()
+    if b is None:
+        pytest.skip("MSYS2 bash 없음 (bash -n 검사 건너뜀)")
+    return subprocess.run([b, "-n", str(path)]).returncode == 0
 
 
 def write_wav(path, sec=0.3, sr=22050, freq=440.0, amp=0.3):
